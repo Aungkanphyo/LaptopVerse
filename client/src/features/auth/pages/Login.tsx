@@ -34,6 +34,7 @@ const Login = () => {
         try {
             setApiError(null);
             const response = await login(data).unwrap();
+            console.log(response.accessToken);
 
             // backend requests 2FA, it will transition to the 2FA step
             if (response.require2FA) {
@@ -81,6 +82,7 @@ const Login = () => {
                 userId: userIdFor2FA,
                 token: twoFactorCode
             }).unwrap();
+            console.log(response.accessToken);
 
             // 2FA pass send user and token to redux and then redirect to home page
             dispatch(setCredentials({

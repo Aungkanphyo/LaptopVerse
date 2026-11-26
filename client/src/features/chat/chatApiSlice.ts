@@ -2,64 +2,138 @@
 import { apiSlice } from '@/app/services/apiSlice';
 import type { IChatMessage, IConversation } from '@/types/chat.types';
 
+interface ConversationResponse {
+    data: IConversation;
+    success: boolean;
+    conversation: IConversation;
+}
+
+interface ConversationsResponse {
+    success: boolean;
+    conversations: IConversation[];
+}
+
+interface MessagesResponse {
+    data: IChatMessage[];
+    success: boolean;
+    messages: IChatMessage[];
+}
+
+interface MarkAsReadResponse {
+    success: boolean;
+    conversation: IConversation;
+}
+
 export const chatApiSlice = apiSlice.injectEndpoints({
-  endpoints: (builder) => ({
-    // To retrieve a conversation for a logged-in user or a guest user
-    getMyConversation: builder.query<
-      { success: boolean; data: IConversation; conversation?: IConversation },
-      { guestId?: string } | void
-    >({
-      query: (params) => {
-        if (params?.guestId) {
-          return `/chat/my-conversation?guestId=${encodeURIComponent(params.guestId)}`;
-        }
-        return '/chat/my-conversation';
-      },
-      providesTags: ['Chat'],
-    }),
+    endpoints: (builder) => ({
+        // To retrieve a conversation for a logged-in user or a guest user
+        getOrCreateConversation: builder.mutation<
+            ConversationResponse,
+            { guestId?: string } | void
+        >({
+            query: (body) => ({
+                url: '/chat/conversation',
+                method: 'POST',
+                body: body ?? {},
+            }),
+            invalidatesTags: [
+                { type: 'Chat' as const, id: 'LIST' },
+            ],
+        }),
 
-    // To retrieve all messages from a conversation (may include Guest ID)
-    getMessagesByConversation: builder.query<
-      { success: boolean; data: IChatMessage[]; messages?: IChatMessage[] },
-      { conversationId: string; guestId?: string }
-    >({
-      query: ({ conversationId, guestId }) => {
-        let url = `/chat/messages/${conversationId}`;
-        if (guestId) {
-          url += `?guestId=${encodeURIComponent(guestId)}`;
-        }
-        return url;
-      },
-      providesTags: (result, error, { conversationId }) => [{ type: 'Chat', id: conversationId }],
-    }),
+        // GET /chat/conversation/:conversationId/messages
+        getMessagesByConversation: builder.query<
+            MessagesResponse,
+            {
+                conversationId: string;
+                guestId?: string;
+            }
+        >({
+            query: ({ conversationId, guestId }) => {
+                const params = new URLSearchParams();
 
-    // To retrieve all conversations for the admin
-    getAllConversations: builder.query<
-      { success: boolean; data: IConversation[]; conversations?: IConversation[] },
-      void
-    >({
-      query: () => '/chat/conversations',
-      providesTags: ['Chat'],
-    }),
+                if (guestId) {
+                    params.set('guestId', guestId);
+                }
 
-    // To change conversation status (open/closed)
-    toggleConversationStatus: builder.mutation<
-      { success: boolean; data: IConversation },
-      { conversationId: string; status: 'open' | 'closed' }
-    >({
-      query: ({ conversationId, status }) => ({
-        url: `/chat/conversations/${conversationId}/status`,
-        method: 'PATCH',
-        body: { status },
-      }),
-      invalidatesTags: ['Chat'],
+                const queryString = params.toString();
+
+                return `/chat/conversation/${conversationId}/messages${queryString ? `?${queryString}` : ''
+                    }`;
+            },
+
+            providesTags: (result, error, { conversationId }) => [
+                {
+                    type: 'Chat' as const,
+                    id: `MESSAGES:${conversationId}`,
+                },
+            ],
+        }),
+
+        // PATCH /chat/conversation/:conversationId/read
+        markConversationAsRead: builder.mutation<
+            MarkAsReadResponse,
+            {
+                conversationId: string;
+                guestId?: string;
+            }
+        >({
+            query: ({ conversationId, guestId }) => ({
+                url: `/chat/conversation/${conversationId}/read`,
+                method: 'PATCH',
+                body: guestId ? { guestId } : {},
+            }),
+
+            // Read state affects both the selected conversation and the admin conversation list
+            invalidatesTags: (result, error, { conversationId }) => [
+                {
+                    type: 'Chat' as const,
+                    id: conversationId,
+                },
+                {
+                    type: 'Chat' as const,
+                    id: 'LIST',
+                },
+            ],
+        }),
+
+        // Required by CustomerSupportPage.
+        // GET /chat/conversations
+        getAllConversations: builder.query<
+            ConversationsResponse,
+            void
+        >({
+            query: () => '/chat/conversations',
+
+            providesTags: (result) => {
+                if (!result) {
+                    return [
+                        {
+                            type: 'Chat' as const,
+                            id: 'LIST',
+                        },
+                    ];
+                }
+
+                return [
+                    {
+                        type: 'Chat' as const,
+                        id: 'LIST',
+                    },
+
+                    ...result.conversations.map((conversation) => ({
+                        type: 'Chat' as const,
+                        id: conversation._id,
+                    })),
+                ];
+            },
+        }),
     }),
-  }),
 });
 
 export const {
-  useGetMyConversationQuery,
-  useGetMessagesByConversationQuery,
-  useGetAllConversationsQuery,
-  useToggleConversationStatusMutation,
+    useGetOrCreateConversationMutation,
+    useGetMessagesByConversationQuery,
+    useMarkConversationAsReadMutation,
+    useGetAllConversationsQuery,
 } = chatApiSlice;
