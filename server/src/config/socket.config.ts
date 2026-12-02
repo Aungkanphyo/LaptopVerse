@@ -16,6 +16,7 @@ export interface AuthenticatedSocket extends Socket {
 interface SendMessagePayload {
     conversationId: string;
     text: string;
+    imageUrl?: string;
 }
 
 interface TypingPayload {
@@ -25,14 +26,26 @@ interface TypingPayload {
 
 let io: Server | null = null;
 
+const onlineUsers = new Map<string, Set<string>>();
+const onlineAdmins = new Map<string, Set<string>>();
+
 const parseCookies = (cookieHeader?: string): Record<string, string> => {
-    if(!cookieHeader) return {};
+    if (!cookieHeader) return {};
     return cookieHeader.split(";").reduce<Record<string, string>>((acc, part) => {
         const [rawKey, ...rest] = part.trim().split("=");
-        if(!rawKey) return acc;
+        if (!rawKey) return acc;
         acc[rawKey] = decodeURIComponent(rest.join("="));
         return acc;
     }, {});
+}
+
+const isValidImageUrl = (url: string): boolean => {
+    try {
+        const parsed = new URL(url);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch (error) {
+        return false;
+    }
 }
 
 export const initSocket = (httpServer: HttpServer): Server => {
@@ -90,15 +103,55 @@ export const initSocket = (httpServer: HttpServer): Server => {
         const userId = socket.user?.id;
         const userRole = socket.user?.role;
         const isGuest = socket.user?.isGuest ?? false;
+        const isAdminOrManager = userRole === 'admin' || userRole === 'manager';
 
         logger.info(
             `🔌 [Socket.io] Connected: ${socket.id} | User/Guest ID: ${userId} | Role: ${userRole} | IsGuest: ${isGuest}`
         );
 
         // Admin/Manager joins the global admin notification room
-        if (userRole === 'admin' || userRole === 'manager') {
-            socket.join('admin_room');
+        if (userId) {
+            if (isAdminOrManager) {
+                socket.join('admin_room');
+                const wasSupportOffline = onlineAdmins.size === 0;
+                const adminSockets = onlineAdmins.get(userId) ?? new Set<string>();
+                adminSockets.add(socket.id);
+                onlineAdmins.set(userId, adminSockets);
+
+                if (wasSupportOffline) {
+                    io?.emit('support_status', { online: true });
+                }
+
+                // Send current online customers list to this admin
+                socket.emit('online_users_list', Array.from(onlineUsers.keys()));
+            } else {
+                const userSockets = onlineUsers.get(userId) ?? new Set<string>();
+                const isFirstConnection = userSockets.size === 0;
+                userSockets.add(socket.id);
+                onlineUsers.set(userId, userSockets);
+
+                if (isFirstConnection) {
+                    io?.to('admin_room').emit('user_status_changed', {
+                        actorId: userId,
+                        isGuest,
+                        online: true,
+                    });
+                }
+                // Inform customer whether support team is online
+                socket.emit('support_status', { online: onlineAdmins.size > 0 });
+            }
         }
+
+        // On-demand presence queries (prevents missed events if UI mounts after connect)
+        socket.on('get_online_users', () => {
+            if (isAdminOrManager) {
+                socket.emit('online_users_list', Array.from(onlineUsers.keys()));
+            }
+        });
+
+        socket.on('get_support_status', () => {
+            socket.emit('support_status', { online: onlineAdmins.size > 0 });
+        });
 
         const canAccessConversation = (
             conversation: {
@@ -106,28 +159,11 @@ export const initSocket = (httpServer: HttpServer): Server => {
                 guestId?: string;
             }
         ): boolean => {
-            const isAdminOrManager =
-                userRole === 'admin' ||
-                userRole === 'manager';
+            if (isAdminOrManager) return true;
 
-            if (isAdminOrManager) {
-                return true;
-            }
-
-            const isOwnerUser =
-                !isGuest &&
-                conversation.userId?.toString() ===
-                userId;
-
-            const isOwnerGuest =
-                isGuest &&
-                conversation.guestId ===
-                userId;
-
-            return (
-                isOwnerUser ||
-                isOwnerGuest
-            );
+            const isOwnerUser = !isGuest && conversation.userId?.toString() === userId;
+            const isOwnerGuest = isGuest && conversation.guestId === userId;
+            return isOwnerUser || isOwnerGuest;
         };
 
         // Join Specific Conversation Room (with Authorization Check)
@@ -158,13 +194,27 @@ export const initSocket = (httpServer: HttpServer): Server => {
             socket.leave(`conversation_${conversationId}`);
         })
 
-        // Handle Real-Time Messaging
+        // Handle Real-Time Messaging (Text & Image + Auto-Reopen Archived Chat)
         socket.on('send_message', async (data: SendMessagePayload) => {
             try {
-                const { conversationId, text } = data;
+                const { conversationId, text, imageUrl } = data;
                 const normalizedText = typeof text === 'string' ? text.trim() : '';
-                if (!userId || !mongoose.isValidObjectId(conversationId) || !normalizedText || normalizedText.length > 5000) {
-                    return socket.emit('error_message', { message: 'Invalid or oversized message format.' });
+                const normalizedImageUrl = typeof imageUrl === 'string' ? imageUrl.trim() : '';
+
+                if (!userId || !mongoose.isValidObjectId(conversationId)) {
+                    return socket.emit('error_message', { message: 'Invalid conversation ID.' });
+                }
+
+                if (!normalizedText && !normalizedImageUrl) {
+                    return socket.emit('error_message', { message: 'Message text or image URL is required.' });
+                }
+
+                if (normalizedText.length > 5000) {
+                    return socket.emit('error_message', { message: 'Message is too long.' });
+                }
+
+                if (normalizedImageUrl && (!isValidImageUrl(normalizedImageUrl) || normalizedImageUrl.length > 1000)) {
+                    return socket.emit('error_message', { message: 'Invalid image URL.' });
                 }
 
                 const conversation = await Conversation.findById(conversationId).select('userId guestId status');
@@ -176,13 +226,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
                     return socket.emit('error_message', { message: 'Unauthorized action.' });
                 }
 
-                if (conversation.status === 'archived') {
-                    return socket.emit('error_message', { message: 'This conversation is archived.' });
-                }
-
                 // Determine Sender Type
                 let senderType: 'admin' | 'user' | 'guest';
-                if (userRole === 'admin' || userRole === 'manager') {
+                if (isAdminOrManager) {
                     senderType = 'admin';
                 } else if (isGuest) {
                     senderType = 'guest';
@@ -190,36 +236,51 @@ export const initSocket = (httpServer: HttpServer): Server => {
                     senderType = 'user';
                 }
 
+                const wasArchived = conversation.status === 'archived';
+                const shouldAutoReopen = senderType !== 'admin' && wasArchived;
+
                 // Create and Save Message
                 const message = await Message.create({
                     conversationId,
                     sender: senderType,
                     senderId: userId,
                     text: normalizedText,
+                    ...(normalizedImageUrl ? { imageUrl: normalizedImageUrl } : {}),
                 });
 
                 const now = new Date();
-                const unreadField = senderType === 'admin' ? 'unreadCountUser' : 'unreadCountAdmin';
+                const lastMessagePreview = normalizedText || '📷 Image';
 
-                const updatedConversation = await Conversation.findByIdAndUpdate(conversationId,
-                    {
-
-                        $set: {
-                            lastMessage: normalizedText,
-                            lastMessageAt: now,
-                        },
-                        $inc: {
-                            [unreadField]: 1,
-                        },
+                const updateQuery = senderType === 'admin' ? {
+                    $set: {
+                        lastMessage: lastMessagePreview,
+                        lastMessageAt: now,
+                        unreadCountAdmin: 0,
                     },
-                    {
-                        new: true,
-                    }
-                ).select('lastMessage lastMessageAt unreadCountAdmin unreadCountUser updatedAt');
+                    $inc: { unreadCountUser: 1 },
+                } : {
+                    $set: {
+                        lastMessage: lastMessagePreview,
+                        lastMessageAt: now,
+                        ...(wasArchived ? { status: 'active' as const } : {}),
+                    },
+                    $inc: { unreadCountAdmin: 1 },
+                };
+
+                const updatedConversation = await Conversation.findByIdAndUpdate(conversationId, updateQuery, { new: true }).select('lastMessage lastMessageAt unreadCountAdmin unreadCountUser updatedAt status');
 
                 if (!updatedConversation) {
                     throw new Error('Failed to update conversation metadata.');
                 }
+
+                // Stop typing indicator upon sending
+                socket.to(`conversation_${conversationId}`).emit('user_typing', {
+                    conversationId,
+                    userId,
+                    role: userRole,
+                    isGuest,
+                    isTyping: false,
+                });
 
                 // Emit Message to Conversation Room
                 io?.to(`conversation_${conversationId}`).emit('receive_message', message.toObject());
@@ -232,9 +293,17 @@ export const initSocket = (httpServer: HttpServer): Server => {
                     updatedAt: updatedConversation.updatedAt,
                     unreadCountAdmin: updatedConversation.unreadCountAdmin,
                     unreadCountUser: updatedConversation.unreadCountUser,
+                    status: updatedConversation.status,
+                    reopened: shouldAutoReopen,
                     sender: senderType,
                 });
 
+                if (shouldAutoReopen) {
+                    io?.to('admin_room').emit('conversation_status_updated', {
+                        conversationId,
+                        status: 'active',
+                    });
+                }
             } catch (error) {
                 logger.error(error as Error, 'Error handling send_message in socket:');
                 socket.emit('error_message', { message: 'Failed to send message.' });
@@ -243,12 +312,14 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
         // Typing Indicators
         socket.on('typing', (data: TypingPayload) => {
-            const {conversationId, isTyping} = data;
+            const { conversationId, isTyping } = data;
             if (!mongoose.isValidObjectId(conversationId) || typeof isTyping !== 'boolean') return;
             const room = `conversation_${conversationId}`;
-            if(!socket.rooms.has(room)) return;
+            if (!socket.rooms.has(room)) return;
             socket.to(room).emit('user_typing', {
+                conversationId,
                 userId,
+                role: userRole,
                 isGuest,
                 isTyping,
             });
@@ -256,6 +327,32 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
         socket.on('disconnect', (reason) => {
             logger.warn(`❌ [Socket.io] Client disconnected: ${socket.id} | Reason: ${reason}`);
+            if (!userId) return;
+            if (isAdminOrManager) {
+                const adminSockets = onlineAdmins.get(userId);
+                if (adminSockets) {
+                    adminSockets.delete(socket.id);
+                    if (adminSockets.size === 0) {
+                        onlineAdmins.delete(userId);
+                    }
+                }
+                if (onlineAdmins.size === 0) {
+                    io?.emit('support_status', { online: false });
+                }
+            } else {
+                const userSockets = onlineUsers.get(userId);
+                if (userSockets) {
+                    userSockets.delete(socket.id);
+                    if (userSockets.size === 0) {
+                        onlineUsers.delete(userId);
+                        io?.to('admin_room').emit('user_status_changed', {
+                            actorId: userId,
+                            isGuest,
+                            online: false,
+                        });
+                    }
+                }
+            }
         });
     });
 

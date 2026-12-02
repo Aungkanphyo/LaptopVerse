@@ -1,6 +1,6 @@
 // client/src/features/chat/chatApiSlice.ts
 import { apiSlice } from '@/app/services/apiSlice';
-import type { IChatMessage, IConversation } from '@/types/chat.types';
+import type { ConversationStatus, IChatMessage, IConversation } from '@/types/chat.types';
 
 interface ConversationResponse {
     data: IConversation;
@@ -19,9 +19,9 @@ interface MessagesResponse {
     messages: IChatMessage[];
 }
 
-interface MarkAsReadResponse {
-    success: boolean;
-    conversation: IConversation;
+interface UploadImageResponse {
+  success: boolean;
+  imageUrl: string;
 }
 
 export const chatApiSlice = apiSlice.injectEndpoints({
@@ -62,7 +62,7 @@ export const chatApiSlice = apiSlice.injectEndpoints({
                     }`;
             },
 
-            providesTags: (result, error, { conversationId }) => [
+            providesTags: (_result, _error, { conversationId }) => [
                 {
                     type: 'Chat' as const,
                     id: `MESSAGES:${conversationId}`,
@@ -72,7 +72,7 @@ export const chatApiSlice = apiSlice.injectEndpoints({
 
         // PATCH /chat/conversation/:conversationId/read
         markConversationAsRead: builder.mutation<
-            MarkAsReadResponse,
+            ConversationResponse,
             {
                 conversationId: string;
                 guestId?: string;
@@ -85,7 +85,7 @@ export const chatApiSlice = apiSlice.injectEndpoints({
             }),
 
             // Read state affects both the selected conversation and the admin conversation list
-            invalidatesTags: (result, error, { conversationId }) => [
+            invalidatesTags: (_result, _error, { conversationId }) => [
                 {
                     type: 'Chat' as const,
                     id: conversationId,
@@ -128,6 +128,29 @@ export const chatApiSlice = apiSlice.injectEndpoints({
                 ];
             },
         }),
+
+        updateConversationStatus: builder.mutation<
+            ConversationResponse,
+            {conversationId: string; status: ConversationStatus}
+        >({
+            query: ({ conversationId, status }) => ({
+                url: `/chat/conversation/${conversationId}/status`,
+                method: 'PATCH',
+                body: { status },
+            }),
+            invalidatesTags: (_result, _error, { conversationId }) => [
+                { type: 'Chat' as const, id: conversationId },
+                { type: 'Chat' as const, id: 'LIST' },
+            ]
+        }),
+
+        uploadChatImage: builder.mutation<UploadImageResponse, FormData>({
+            query: (formData) => ({
+                url: '/chat/upload-image',
+                method: 'POST',
+                body: formData,
+            }),
+        }),
     }),
 });
 
@@ -136,4 +159,6 @@ export const {
     useGetMessagesByConversationQuery,
     useMarkConversationAsReadMutation,
     useGetAllConversationsQuery,
+    useUpdateConversationStatusMutation,
+    useUploadChatImageMutation,
 } = chatApiSlice;

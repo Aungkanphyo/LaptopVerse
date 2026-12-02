@@ -3,9 +3,12 @@ import {
     getOrCreateConversation,
     getMessages,
     markAsRead,
-    getAllConversations
+    getAllConversations,
+    updateConversationStatus,
+    uploadChatImage
 } from '../controllers/chat.controller';
 import { authorize, optionalAuth, protect } from '../middlewares/auth.middleware';
+import { upload } from '../middlewares/upload.middleware';
 
 const router = Router();
 
@@ -37,5 +40,14 @@ router.patch(
     optionalAuth,
     markAsRead
 );
+
+router.patch(
+    '/conversation/:conversationId/status',
+    protect,
+    authorize('admin', 'manager'),
+    updateConversationStatus
+);
+
+router.post('/upload-image', optionalAuth, upload.single('image'), uploadChatImage);
 
 export default router;

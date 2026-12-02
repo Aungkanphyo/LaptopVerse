@@ -7,6 +7,7 @@ export interface IChatMessage {
   sender: 'user' | 'admin' | 'guest';
   senderId: string;
   text: string;
+  imageUrl?: string;
   createdAt: string;
   updatedAt: string;
 }

@@ -32,14 +32,22 @@ interface SocketAuth {
     token?: string;
     guestId?: string;
 }
+
+interface ConnectSocketOptions {
+    token?: string;
+    guestId?: string;
+    isAuthenticated?: boolean;
+};
+
 // Connect using a Token or Guest ID
-export const connectSocket = (token?: string, customGuestId?: string): void => {
-    const guestId = token ? undefined : customGuestId || getOrCreateGuestId();
+export const connectSocket = (options: ConnectSocketOptions = {}): void => {
+    const { token, guestId: customGuestId, isAuthenticated } = options;
+    const resolvedGuestId = isAuthenticated || token ? undefined : customGuestId || getOrCreateGuestId();
     const nextAuth: SocketAuth = {
         token: token || undefined,
-        guestId,
+        guestId: resolvedGuestId,
     };
-    const currentAuth = socket.auth as | SocketAuth | undefined;
+    const currentAuth = socket.auth as SocketAuth | undefined;
     const authUnchanged = currentAuth?.token === nextAuth.token && currentAuth?.guestId === nextAuth.guestId;
     if(socket.connected && authUnchanged) return;
     if (socket.connected) {
@@ -48,6 +56,12 @@ export const connectSocket = (token?: string, customGuestId?: string): void => {
 
     socket.auth = nextAuth;
     socket.connect();
+};
+
+export const disconnectSocket = (): void => {
+    if(socket.connected) {
+        socket.disconnect();
+    }
 };
 
 socket.on('connect', () => {

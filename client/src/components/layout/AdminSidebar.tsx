@@ -14,7 +14,8 @@ import {
     MessageSquare,
     ShoppingBag,
     Loader2,
-    AlertTriangle
+    AlertTriangle,
+    Headset
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -26,10 +27,12 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { useAppDispatch } from '@/hooks/redux.hooks';
+import { useAppDispatch, useAppSelector } from '@/hooks/redux.hooks';
 import { useLogoutMutation } from '@/features/auth/authApiSlice';
 import { logout } from '@/features/auth/authSlice';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useGetAllConversationsQuery } from '@/features/chat/chatApiSlice';
+import { connectSocket, disconnectSocket, socket } from '@/lib/socket';
 
 interface SidebarItemProps {
     to: string;
@@ -37,9 +40,10 @@ interface SidebarItemProps {
     label: string;
     collapsed: boolean;
     active: boolean;
+    badgeCount?: number;
 }
 
-const SidebarItem = ({ to, icon: Icon, label, collapsed, active }: SidebarItemProps) => {
+const SidebarItem = ({ to, icon: Icon, label, collapsed, active, badgeCount = 0 }: SidebarItemProps) => {
     return (
         <Link
             to={to}
@@ -50,8 +54,30 @@ const SidebarItem = ({ to, icon: Icon, label, collapsed, active }: SidebarItemPr
                     : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-100"
             )}
         >
-            <Icon className={cn("size-5 shrink-0 transition-colors", active ? "text-white" : "text-slate-400 group-hover:text-white")} />
-            {!collapsed && <span className="truncate">{label}</span>}
+            <div className="relative shrink-0">
+                <Icon className={cn("size-5 transition-colors", active ? "text-white" : "text-slate-400 group-hover:text-white")} />
+                {collapsed && badgeCount > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                        {badgeCount > 99 ? '99+' : badgeCount}
+                    </span>
+                )}
+            </div>
+
+            {!collapsed && (
+                <>
+                    <span className="truncate flex-1">{label}</span>
+                    {badgeCount > 0 && (
+                        <span
+                            className={cn(
+                                'min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center',
+                                active ? 'bg-white text-blue-600' : 'bg-rose-500 text-white'
+                            )}
+                        >
+                            {badgeCount > 99 ? '99+' : badgeCount}
+                        </span>
+                    )}
+                </>
+            )}
         </Link>
     );
 };
@@ -65,14 +91,48 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
     const location = useLocation();
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
+    const { isAuthenticated, accessToken } = useAppSelector((state) => state.auth);
     const [logoutUser] = useLogoutMutation();
     const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState<boolean>(false);
     const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
+
+    const { data: convRes, refetch: refetchConversations } = useGetAllConversationsQuery(undefined, {
+        skip: !isAuthenticated,
+    });
+
+    useEffect(() => {
+        if (!isAuthenticated) return;
+
+        connectSocket({
+            token: accessToken ?? undefined,
+            isAuthenticated: true,
+        });
+
+        const handleSyncConversations = () => {
+            refetchConversations();
+        };
+
+        socket.on('conversation_updated', handleSyncConversations);
+        socket.on('conversation_read', handleSyncConversations);
+        socket.on('conversation_status_updated', handleSyncConversations);
+
+        return () => {
+            socket.off('conversation_updated', handleSyncConversations);
+            socket.off('conversation_read', handleSyncConversations);
+            socket.off('conversation_status_updated', handleSyncConversations);
+        }
+    }, [isAuthenticated, accessToken, refetchConversations]);
+
+    const totalUnreadMessages = useMemo(() => {
+        const list = convRes?.conversations ?? [];
+        return list.reduce((sum, conv) => sum + (conv.unreadCountAdmin || 0), 0);
+    }, [convRes?.conversations]);
 
     const handleConfirmLogout = async () => {
         try {
             setIsLoggingOut(true);
             await logoutUser({}).unwrap();
+            disconnectSocket();
             dispatch(logout());
             setIsLogoutDialogOpen(false);
             navigate('/login');
@@ -87,6 +147,7 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
         { to: '/admin/products', icon: Package, label: 'Manage Products' },
         { to: '/admin/orders', icon: ShoppingBag, label: 'Manage Orders' },
         { to: '/admin/transactions', icon: ReceiptIcon, label: 'Transactions' },
+        { to: '/admin/support', icon: Headset, label: 'Customer Support', badgeCount: totalUnreadMessages },
         { to: '/admin/inquiries', icon: MessageSquare, label: 'User Inquiries' },
         { to: '/admin/brands', icon: Bookmark, label: 'Manage Brands' },
         { to: '/admin/categories', icon: Tags, label: 'Manage Categories' },
