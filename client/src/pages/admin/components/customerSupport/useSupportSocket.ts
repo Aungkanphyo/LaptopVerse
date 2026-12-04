@@ -23,7 +23,7 @@ export const useSupportSocket = ({
     const [onlineActorIds, setOnlineActorIds] = useState<Set<string>>(() => new Set());
     const [typingConvIds, setTypingConvIds] = useState<Set<string>>(() => new Set());
 
-    // 1. Global Admin Socket: Presence + Conversation list sync
+    // Global Admin Socket: Presence + Conversation list sync
     useEffect(() => {
         if (!isAuthenticated) return;
 
@@ -77,7 +77,7 @@ export const useSupportSocket = ({
         };
     }, [isAuthenticated, accessToken, onRefetchConversations]);
 
-    // 2. Active Conversation Room: Messages + Typing indicator
+    // Active Conversation Room: Receive / Edit / Delete / Typing
     useEffect(() => {
         if (!selectedConvId) return;
 
@@ -122,6 +122,34 @@ export const useSupportSocket = ({
             onRefetchConversations();
         };
 
+        const handleMessageMutated = (mutatedMsg: IChatMessage) => {
+            if (String(mutatedMsg.conversationId) !== String(selectedConvId)) return;
+
+            dispatch(
+                chatApiSlice.util.updateQueryData(
+                    'getMessagesByConversation',
+                    { conversationId: selectedConvId, guestId: selectedConvGuestId },
+                    (draft) => {
+                        const idx = draft.messages.findIndex((m) => m._id === mutatedMsg._id);
+                        if (idx !== -1) {
+                            draft.messages[idx] = mutatedMsg;
+                        }
+                        // Update reply previews referencing this edited/deleted message
+                        draft.messages.forEach((m) => {
+                            if (m.replyTo && m.replyTo._id === mutatedMsg._id) {
+                                m.replyTo = {
+                                    ...m.replyTo,
+                                    text: mutatedMsg.text,
+                                    imageUrl: mutatedMsg.imageUrl,
+                                    isDeleted: mutatedMsg.isDeleted,
+                                };
+                            }
+                        });
+                    }
+                )
+            );
+        };
+
         const handleUserTyping = (data: {
             conversationId: string;
             role?: string;
@@ -144,12 +172,16 @@ export const useSupportSocket = ({
         };
 
         socket.on('receive_message', handleReceiveMessage);
+        socket.on('message_updated', handleMessageMutated);
+        socket.on('message_deleted', handleMessageMutated);
         socket.on('user_typing', handleUserTyping);
 
         return () => {
             socket.emit('leave_conversation', selectedConvId);
             socket.off('connect', joinRoom);
             socket.off('receive_message', handleReceiveMessage);
+            socket.off('message_updated', handleMessageMutated);
+            socket.off('message_deleted', handleMessageMutated);
             socket.off('user_typing', handleUserTyping);
         };
     }, [selectedConvId, selectedConvGuestId, dispatch, onMarkAsRead, onRefetchConversations]);

@@ -127,6 +127,10 @@ export class ChatService {
         }
 
         return Message.find({ conversationId })
+            .populate({
+                path: 'replyTo',
+                select: 'sender text imageUrl isDeleted createdAt',
+            })
             .sort({ createdAt: 1 })
             .lean();
     }

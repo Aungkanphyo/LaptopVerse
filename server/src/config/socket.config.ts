@@ -17,6 +17,18 @@ interface SendMessagePayload {
     conversationId: string;
     text: string;
     imageUrl?: string;
+    replyTo?: string;
+}
+
+interface EditMessagePayload {
+    conversationId: string;
+    messageId: string;
+    text: string;
+}
+
+interface DeleteMessagePayload {
+    conversationId: string;
+    messageId: string;
 }
 
 interface TypingPayload {
@@ -194,10 +206,48 @@ export const initSocket = (httpServer: HttpServer): Server => {
             socket.leave(`conversation_${conversationId}`);
         })
 
+        const canModifyMessage = (message: { sender: string; senderId: string }): boolean => {
+            if (isAdminOrManager) {
+                return message.sender === 'admin';
+            }
+            return message.sender !== 'admin' && message.senderId === userId;
+        };
+
+        const syncConversationLastMessageIfLatest = async (
+            conversationId: string,
+            messageId: string,
+            newPreview: string
+        ) => {
+            const latestMessage = await Message.findOne({ conversationId })
+                .sort({ createdAt: -1 })
+                .select('_id')
+                .lean();
+
+            if (latestMessage && latestMessage._id.toString() === messageId) {
+                const updatedConv = await Conversation.findByIdAndUpdate(
+                    conversationId,
+                    { $set: { lastMessage: newPreview } },
+                    { new: true }
+                ).select('lastMessage lastMessageAt unreadCountAdmin unreadCountUser updatedAt status');
+
+                if (updatedConv) {
+                    io?.to('admin_room').emit('conversation_updated', {
+                        conversationId,
+                        lastMessage: updatedConv.lastMessage,
+                        lastMessageAt: updatedConv.lastMessageAt,
+                        updatedAt: updatedConv.updatedAt,
+                        unreadCountAdmin: updatedConv.unreadCountAdmin,
+                        unreadCountUser: updatedConv.unreadCountUser,
+                        status: updatedConv.status,
+                    });
+                }
+            }
+        };
+
         // Handle Real-Time Messaging (Text & Image + Auto-Reopen Archived Chat)
         socket.on('send_message', async (data: SendMessagePayload) => {
             try {
-                const { conversationId, text, imageUrl } = data;
+                const { conversationId, text, imageUrl, replyTo } = data;
                 const normalizedText = typeof text === 'string' ? text.trim() : '';
                 const normalizedImageUrl = typeof imageUrl === 'string' ? imageUrl.trim() : '';
 
@@ -226,6 +276,19 @@ export const initSocket = (httpServer: HttpServer): Server => {
                     return socket.emit('error_message', { message: 'Unauthorized action.' });
                 }
 
+                // Validate optional replyTo target belongs to the same conversation
+                let validReplyToId: mongoose.Types.ObjectId | undefined;
+                if (replyTo && mongoose.isValidObjectId(replyTo)) {
+                    const targetMsg = await Message.findOne({
+                        _id: replyTo,
+                        conversationId,
+                        isDeleted: { $ne: true },
+                    }).select('_id');
+                    if (targetMsg) {
+                        validReplyToId = targetMsg._id;
+                    }
+                }
+
                 // Determine Sender Type
                 let senderType: 'admin' | 'user' | 'guest';
                 if (isAdminOrManager) {
@@ -240,13 +303,21 @@ export const initSocket = (httpServer: HttpServer): Server => {
                 const shouldAutoReopen = senderType !== 'admin' && wasArchived;
 
                 // Create and Save Message
-                const message = await Message.create({
+                const createdMessage = await Message.create({
                     conversationId,
                     sender: senderType,
                     senderId: userId,
                     text: normalizedText,
                     ...(normalizedImageUrl ? { imageUrl: normalizedImageUrl } : {}),
+                    ...(validReplyToId ? { replyTo: validReplyToId } : {}),
                 });
+
+                const populatedMessage = await Message.findById(createdMessage._id)
+                    .populate({
+                        path: 'replyTo',
+                        select: 'sender text imageUrl isDeleted createdAt',
+                    })
+                    .lean();
 
                 const now = new Date();
                 const lastMessagePreview = normalizedText || '📷 Image';
@@ -283,7 +354,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
                 });
 
                 // Emit Message to Conversation Room
-                io?.to(`conversation_${conversationId}`).emit('receive_message', message.toObject());
+                io?.to(`conversation_${conversationId}`).emit('receive_message', populatedMessage);
 
                 // Notify Admins in Admin Room
                 io?.to('admin_room').emit('conversation_updated', {
@@ -307,6 +378,96 @@ export const initSocket = (httpServer: HttpServer): Server => {
             } catch (error) {
                 logger.error(error as Error, 'Error handling send_message in socket:');
                 socket.emit('error_message', { message: 'Failed to send message.' });
+            }
+        });
+
+        // Handle Edit Message
+        socket.on('edit_message', async (data: EditMessagePayload) => {
+            try {
+                const { conversationId, messageId, text } = data;
+                const normalizedText = typeof text === 'string' ? text.trim() : '';
+
+                if (
+                    !userId ||
+                    !mongoose.isValidObjectId(conversationId) ||
+                    !mongoose.isValidObjectId(messageId)
+                ) {
+                    return socket.emit('error_message', { message: 'Invalid edit request.' });
+                }
+
+                if (!normalizedText || normalizedText.length > 5000) {
+                    return socket.emit('error_message', { message: 'Edited message cannot be empty.' });
+                }
+
+                const message = await Message.findOne({ _id: messageId, conversationId });
+                if (!message || message.isDeleted) {
+                    return socket.emit('error_message', { message: 'Message not found.' });
+                }
+
+                if (!canModifyMessage(message)) {
+                    return socket.emit('error_message', { message: 'Unauthorized to edit this message.' });
+                }
+
+                message.text = normalizedText;
+                message.isEdited = true;
+                message.editedAt = new Date();
+                await message.save();
+
+                const updatedMessage = await Message.findById(message._id)
+                    .populate({
+                        path: 'replyTo',
+                        select: 'sender text imageUrl isDeleted createdAt',
+                    })
+                    .lean();
+
+                io?.to(`conversation_${conversationId}`).emit('message_updated', updatedMessage);
+                await syncConversationLastMessageIfLatest(conversationId, messageId, normalizedText);
+            } catch (error) {
+                logger.error(error as Error, 'Error handling edit_message in socket:');
+                socket.emit('error_message', { message: 'Failed to edit message.' });
+            }
+        });
+
+        // Handle Soft-Delete Message
+        socket.on('delete_message', async (data: DeleteMessagePayload) => {
+            try {
+                const { conversationId, messageId } = data;
+
+                if (
+                    !userId ||
+                    !mongoose.isValidObjectId(conversationId) ||
+                    !mongoose.isValidObjectId(messageId)
+                ) {
+                    return socket.emit('error_message', { message: 'Invalid delete request.' });
+                }
+
+                const message = await Message.findOne({ _id: messageId, conversationId });
+                if (!message || message.isDeleted) {
+                    return socket.emit('error_message', { message: 'Message not found.' });
+                }
+
+                if (!canModifyMessage(message)) {
+                    return socket.emit('error_message', { message: 'Unauthorized to delete this message.' });
+                }
+
+                message.isDeleted = true;
+                message.deletedAt = new Date();
+                message.text = '';
+                message.imageUrl = undefined;
+                await message.save();
+
+                const deletedMessage = await Message.findById(message._id)
+                    .populate({
+                        path: 'replyTo',
+                        select: 'sender text imageUrl isDeleted createdAt',
+                    })
+                    .lean();
+
+                io?.to(`conversation_${conversationId}`).emit('message_deleted', deletedMessage);
+                await syncConversationLastMessageIfLatest(conversationId, messageId, '🚫 Message deleted');
+            } catch (error) {
+                logger.error(error as Error, 'Error handling delete_message in socket:');
+                socket.emit('error_message', { message: 'Failed to delete message.' });
             }
         });
 

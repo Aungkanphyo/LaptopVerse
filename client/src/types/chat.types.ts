@@ -1,6 +1,15 @@
 import type { IUser } from "./auth.types";
 
 export type ConversationStatus = 'active' | 'archived';
+
+export interface IChatMessageReply {
+  _id: string;
+  sender: 'user' | 'admin' | 'guest';
+  text: string;
+  imageUrl?: string;
+  isDeleted?: boolean;
+  createdAt: string;
+}
 export interface IChatMessage {
   _id: string;
   conversationId: string;
@@ -8,6 +17,11 @@ export interface IChatMessage {
   senderId: string;
   text: string;
   imageUrl?: string;
+  replyTo?: IChatMessageReply | null;
+  isEdited?: boolean;
+  editedAt?: string;
+  isDeleted?: boolean;
+  deletedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

@@ -1,0 +1,268 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, ImagePlus, Loader2, Send, X } from 'lucide-react';
+import { socket } from '@/lib/socket';
+import type { IChatMessage } from '@/types/chat.types';
+import { useUploadChatImageMutation } from '../../chatApiSlice';
+
+interface ChatWidgetInputProps {
+    conversationId?: string;
+    replyingTo: IChatMessage | null;
+    editingMessage: IChatMessage | null;
+    onCancelReply: () => void;
+    onCancelEdit: () => void;
+}
+
+export const ChatWidgetInput: React.FC<ChatWidgetInputProps> = ({
+    conversationId,
+    replyingTo,
+    editingMessage,
+    onCancelReply,
+    onCancelEdit,
+}) => {
+    const [messageText, setMessageText] = useState(() => editingMessage?.text ?? '');
+    const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
+    const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+
+    const inputRef = useRef<HTMLInputElement>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const isTypingEmittedRef = useRef(false);
+
+    const [uploadChatImage, { isLoading: isUploadingImage }] = useUploadChatImageMutation();
+    const isEditing = Boolean(editingMessage);
+
+    useEffect(() => {
+        if (replyingTo || editingMessage) {
+            inputRef.current?.focus();
+        }
+    }, [replyingTo, editingMessage]);
+
+    useEffect(() => {
+        return () => {
+            if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+        };
+    }, [imagePreviewUrl]);
+
+    useEffect(() => {
+        return () => {
+            if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+            if (conversationId && isTypingEmittedRef.current) {
+                socket.emit('typing', { conversationId, isTyping: false });
+                isTypingEmittedRef.current = false;
+            }
+        };
+    }, [conversationId]);
+
+    const handleTextChange = (value: string) => {
+        setMessageText(value);
+        if (!conversationId || isEditing) return;
+
+        if (value.trim() && !isTypingEmittedRef.current) {
+            socket.emit('typing', { conversationId, isTyping: true });
+            isTypingEmittedRef.current = true;
+        }
+
+        if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = setTimeout(() => {
+            if (isTypingEmittedRef.current) {
+                socket.emit('typing', { conversationId, isTyping: false });
+                isTypingEmittedRef.current = false;
+            }
+        }, 2000);
+    };
+
+    const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        if (!file.type.startsWith('image/')) {
+            alert('Please select an image file.');
+            return;
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+            alert('Image must be smaller than 5MB.');
+            return;
+        }
+
+        setSelectedImageFile(file);
+        setImagePreviewUrl(URL.createObjectURL(file));
+        e.target.value = '';
+    };
+
+    const clearSelectedImage = () => {
+        setSelectedImageFile(null);
+        setImagePreviewUrl(null);
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!conversationId) return;
+
+        const trimmed = messageText.trim();
+
+        if (isEditing && editingMessage) {
+            if (!trimmed) return;
+            if (trimmed !== editingMessage.text) {
+                socket.emit('edit_message', {
+                    conversationId,
+                    messageId: editingMessage._id,
+                    text: trimmed,
+                });
+            }
+            onCancelEdit();
+            return;
+        }
+
+        if (!trimmed && !selectedImageFile) return;
+
+        const replyTargetId = replyingTo?._id;
+
+        try {
+            let uploadedImageUrl: string | undefined;
+
+            if (selectedImageFile) {
+                const formData = new FormData();
+                formData.append('image', selectedImageFile);
+                const res = await uploadChatImage(formData).unwrap();
+                uploadedImageUrl = res.imageUrl;
+            }
+
+            socket.emit('send_message', {
+                conversationId,
+                text: trimmed,
+                imageUrl: uploadedImageUrl,
+                ...(replyTargetId ? { replyTo: replyTargetId } : {}),
+            });
+
+            setMessageText('');
+            clearSelectedImage();
+            onCancelReply();
+            if (replyingTo) onCancelReply();
+            isTypingEmittedRef.current = false;
+        } catch (error) {
+            console.error('Failed to send message:', error);
+        }
+    };
+
+    return (
+        <>
+            {isEditing && editingMessage && (
+                <div className="px-3 py-1.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-2">
+                    <div className="min-w-0 border-l-2 border-amber-400 pl-2">
+                        <p className="text-[10px] font-semibold text-amber-400">Editing message</p>
+                        <p className="text-[10px] text-slate-400 truncate">{editingMessage.text}</p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onCancelEdit}
+                        className="text-slate-400 hover:text-slate-200 p-0.5 cursor-pointer"
+                    >
+                        <X className="w-3.5 h-3.5" />
+                    </button>
+                </div>
+            )}
+
+            {!isEditing && replyingTo && (
+                <div className="px-3 py-1.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-2">
+                    <div className="min-w-0 border-l-2 border-blue-500 pl-2">
+                        <p className="text-[10px] font-semibold text-blue-400">
+                            Replying to {replyingTo.sender === 'admin' ? 'Support' : 'yourself'}
+                        </p>
+                        <p className="text-[10px] text-slate-400 truncate">
+                            {replyingTo.text || (replyingTo.imageUrl ? '📷 Image' : '')}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onCancelReply}
+                        className="text-slate-400 hover:text-slate-200 p-0.5 cursor-pointer"
+                    >
+                        <X className="w-3.5 h-3.5" />
+                    </button>
+                </div>
+            )}
+
+            {!isEditing && imagePreviewUrl && (
+                <div className="px-3 py-2 bg-slate-900 border-t border-slate-800 flex items-center gap-2">
+                    <div className="relative">
+                        <img
+                            src={imagePreviewUrl}
+                            alt="Preview"
+                            className="h-12 w-12 object-cover rounded-lg border border-slate-700"
+                        />
+                        <button
+                            type="button"
+                            onClick={clearSelectedImage}
+                            className="absolute -top-1.5 -right-1.5 bg-rose-600 text-white rounded-full p-0.5 hover:bg-rose-500"
+                        >
+                            <X className="w-3 h-3" />
+                        </button>
+                    </div>
+                    <span className="text-[11px] text-slate-400 truncate">{selectedImageFile?.name}</span>
+                </div>
+            )}
+
+            <form
+                onSubmit={handleSubmit}
+                className="p-3 bg-slate-900/80 border-t border-slate-800 flex items-center gap-2"
+            >
+                {!isEditing && (
+                    <>
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*"
+                            onChange={handleImageSelect}
+                            className="hidden"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={isUploadingImage || !conversationId}
+                            className="p-2 rounded-xl bg-slate-800/80 text-slate-300 hover:text-white hover:bg-slate-700 transition disabled:opacity-50"
+                            title="Attach image"
+                        >
+                            <ImagePlus className="w-4 h-4" />
+                        </button>
+                    </>
+                )}
+
+                <input
+                    ref={inputRef}
+                    type="text"
+                    placeholder={isEditing ? 'Edit message...' : 'Type here...'}
+                    value={messageText}
+                    onChange={(e) => handleTextChange(e.target.value)}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                            if (isEditing) onCancelEdit();
+                            else if (replyingTo) onCancelReply();
+                        }
+                    }}
+                    className="grow bg-slate-800/80 text-slate-100 text-xs px-3 py-2 rounded-xl border border-slate-700/60 focus:outline-none focus:border-blue-500 transition"
+                />
+
+                <button
+                    type="submit"
+                    disabled={
+                        !conversationId ||
+                        (isEditing
+                            ? !messageText.trim()
+                            : (!messageText.trim() && !selectedImageFile) || isUploadingImage)
+                    }
+                    className={`disabled:opacity-50 text-white p-2 rounded-xl transition flex items-center justify-center cursor-pointer ${isEditing ? 'bg-amber-600 hover:bg-amber-500' : 'bg-blue-600 hover:bg-blue-500'
+                        }`}
+                >
+                    {isUploadingImage ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : isEditing ? (
+                        <Check className="w-4 h-4" />
+                    ) : (
+                        <Send className="w-4 h-4" />
+                    )}
+                </button>
+            </form>
+        </>
+    );
+};

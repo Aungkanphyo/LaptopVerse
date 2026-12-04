@@ -1,7 +1,7 @@
 import React from 'react';
 import { Archive, RotateCcw } from 'lucide-react';
 import type { IConversation } from '@/types/chat.types';
-import { getConversationDisplayName } from './chatHelpers';
+import { getConversationDisplayName } from '@/features/chat/utils/chatHelpers';
 
 interface ChatHeaderProps {
     conversation: IConversation;

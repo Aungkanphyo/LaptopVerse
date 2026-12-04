@@ -10,7 +10,7 @@ import {
     UserX,
 } from 'lucide-react';
 import type { IConversation } from '@/types/chat.types';
-import { getConversationActorId, getConversationDisplayName } from './chatHelpers';
+import { formatSidebarTimestamp, getConversationActorId, getConversationDisplayName } from '@/features/chat/utils/chatHelpers';
 
 interface ConversationSidebarProps {
     viewMode: 'active' | 'archived';
@@ -180,10 +180,7 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
                                     </span>
 
                                     <span className="text-[10px] text-slate-500 shrink-0">
-                                        {new Date(c.lastMessageAt || c.updatedAt).toLocaleTimeString([], {
-                                            hour: '2-digit',
-                                            minute: '2-digit',
-                                        })}
+                                        {formatSidebarTimestamp(c.lastMessageAt || c.updatedAt)}
                                     </span>
                                 </div>
 
