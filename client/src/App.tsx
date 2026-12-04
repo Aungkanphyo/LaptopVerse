@@ -30,24 +30,24 @@ import CustomerSupportPage from "./pages/admin/CustomerSupportPage";
 
 const router = createBrowserRouter([
     {
+        path: "login",
+        element: <Login />,
+    },
+    {
+        path: "register",
+        element: <Register />,
+    },
+    {
+        path: "verify-email",
+        element: <VerifyOtp />,
+    },
+    {
         path: "/",
         element: <MainLayout />,
         children: [
             {
                 index: true,
                 element: <Home />,
-            },
-            {
-                path: "login",
-                element: <Login />,
-            },
-            {
-                path: "register",
-                element: <Register />,
-            },
-            {
-                path: "verify-email",
-                element: <VerifyOtp />,
             },
             {
                 path: "products/:id",

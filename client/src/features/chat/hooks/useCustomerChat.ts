@@ -27,7 +27,7 @@ export const useCustomerChat = (isOpen: boolean) => {
     }, [isOpen]);
 
     const guestId = isAuthenticated ? undefined : storedGuestId;
-    const shouldActivate = isOpen || isAuthenticated || Boolean(guestId);
+    const hasIdentity = isAuthenticated || Boolean(guestId);
 
     const [getOrCreateConversation, { data: convRes, isLoading: isConvLoading }] =
         useGetOrCreateConversationMutation();
@@ -35,7 +35,7 @@ export const useCustomerChat = (isOpen: boolean) => {
 
     const conversationId = convRes?.conversation?._id;
 
-    const { data: msgRes, isLoading: isMsgLoading } = useGetMessagesByConversationQuery(
+    const { currentData: msgRes, isFetching: isMsgLoading } = useGetMessagesByConversationQuery(
         { conversationId: conversationId!, guestId },
         { skip: !conversationId || !isOpen }
     );
@@ -63,7 +63,7 @@ export const useCustomerChat = (isOpen: boolean) => {
 
     // Fetch or create conversation once chat becomes active for current actor
     useEffect(() => {
-        if (!shouldActivate) return;
+        if (!hasIdentity) return;
 
         getOrCreateConversation(!isAuthenticated && guestId ? { guestId } : undefined)
             .unwrap()
@@ -77,11 +77,11 @@ export const useCustomerChat = (isOpen: boolean) => {
                 }
             })
             .catch(() => { });
-    }, [shouldActivate, isAuthenticated, guestId, getOrCreateConversation, markAsRead]);
+    }, [hasIdentity, isAuthenticated, guestId, getOrCreateConversation, markAsRead]);
 
     // Connect socket & track support online/offline presence
     useEffect(() => {
-        if (!shouldActivate) return;
+        if (!hasIdentity) return;
 
         if (isAuthenticated) {
             connectSocket({ token: accessToken ?? undefined, isAuthenticated: true });
@@ -108,7 +108,7 @@ export const useCustomerChat = (isOpen: boolean) => {
             socket.off('support_status', handleSupportStatus);
             socket.off('connect', requestSupportStatus);
         };
-    }, [shouldActivate, isAuthenticated, accessToken, guestId]);
+    }, [hasIdentity, isAuthenticated, accessToken, guestId]);
 
     // Join conversation room & sync receive / edit / delete / typing events
     useEffect(() => {

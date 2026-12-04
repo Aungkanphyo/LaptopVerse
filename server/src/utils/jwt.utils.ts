@@ -1,5 +1,5 @@
 import dotenv from 'dotenv';
-import { Response } from 'express';
+import { CookieOptions, Response } from 'express';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import { IUserDocument } from '../models/user.model';
 
@@ -30,7 +30,7 @@ const parseExpiryToMs = (expiry: string): number => {
     const value = parseInt(expiry.slice(0, -1));
 
     if (isNaN(value)) {
-        const rawValue = parseInt(expiry);
+        const rawValue = parseInt(expiry, 10);
         return isNaN(rawValue) ? 15 * 60 * 1000 : rawValue * 1000;
     }
 
@@ -39,9 +39,17 @@ const parseExpiryToMs = (expiry: string): number => {
         case 'h': return value * 60 * 60 * 1000;
         case 'm': return value * 60 * 1000;
         case 's': return value * 1000;
-        default: return parseInt(expiry) * 1000;
+        default: return parseInt(expiry, 10) * 1000;
     }
 };
+
+const getBaseCookieOptions = (): CookieOptions => ({
+    httpOnly: true,
+    secure: NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    ...(NODE_ENV === 'production' && COOKIE_DOMAIN ? { domain: COOKIE_DOMAIN } : {}),
+});
 
 interface TokenPayload {
     id: string;
@@ -69,25 +77,20 @@ export const sendTokenAsCookie = (res: Response, user: IUserDocument): { accessT
     const userId = user._id.toString();
     const userRole = user.role;
 
-    // Tokens Generate လုပ်
+    // Tokens Generate
     const accessToken = generateAccessToken(userId, userRole);
     const refreshToken = generateRefreshToken(userId, userRole);
 
-    const cookieOptions = {
-        httpOnly: true,
-        secure: NODE_ENV === 'production',
-        sameSite: 'lax' as const,
-        ...(NODE_ENV === 'production' && { domain: COOKIE_DOMAIN })
-    };
+    const baseCookieOptions = getBaseCookieOptions();
 
     // Cookies Set
     res.cookie('accessToken', accessToken, {
-        ...cookieOptions,
+        ...baseCookieOptions,
         maxAge: parseExpiryToMs(ACCESS_EXPIRY),
     });
 
     res.cookie('refreshToken', refreshToken, {
-        ...cookieOptions,
+        ...baseCookieOptions,
         maxAge: parseExpiryToMs(REFRESH_EXPIRY),
     });
     return { accessToken };
@@ -95,8 +98,9 @@ export const sendTokenAsCookie = (res: Response, user: IUserDocument): { accessT
 
 // Delete cookies and log out
 export const clearTokensFromCookie = (res: Response): void => {
-    res.clearCookie('accessToken', { domain: COOKIE_DOMAIN, httpOnly: true, sameSite: 'strict' as const });
-    res.clearCookie('refreshToken', { domain: COOKIE_DOMAIN, httpOnly: true, sameSite: 'strict' as const });
+    const baseCookieOptions = getBaseCookieOptions();
+    res.clearCookie('accessToken', baseCookieOptions);
+    res.clearCookie('refreshToken', baseCookieOptions);
 };
 
 // Function to verify the refresh token (for Auth Middleware)

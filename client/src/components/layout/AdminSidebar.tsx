@@ -27,12 +27,10 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { useAppDispatch, useAppSelector } from '@/hooks/redux.hooks';
+import { useAppDispatch } from '@/hooks/redux.hooks';
 import { useLogoutMutation } from '@/features/auth/authApiSlice';
 import { logout } from '@/features/auth/authSlice';
-import { useEffect, useMemo, useState } from 'react';
-import { useGetAllConversationsQuery } from '@/features/chat/chatApiSlice';
-import { connectSocket, disconnectSocket, socket } from '@/lib/socket';
+import { useState } from 'react';
 
 interface SidebarItemProps {
     to: string;
@@ -85,61 +83,28 @@ const SidebarItem = ({ to, icon: Icon, label, collapsed, active, badgeCount = 0 
 interface AdminSidebarProps {
     collapsed: boolean;
     setCollapsed: (collapsed: boolean) => void;
+    unreadChatCount?: number;
 }
 
-export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => {
+export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: AdminSidebarProps) => {
     const location = useLocation();
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
-    const { isAuthenticated, accessToken } = useAppSelector((state) => state.auth);
     const [logoutUser] = useLogoutMutation();
     const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState<boolean>(false);
     const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
-
-    const { data: convRes, refetch: refetchConversations } = useGetAllConversationsQuery(undefined, {
-        skip: !isAuthenticated,
-    });
-
-    useEffect(() => {
-        if (!isAuthenticated) return;
-
-        connectSocket({
-            token: accessToken ?? undefined,
-            isAuthenticated: true,
-        });
-
-        const handleSyncConversations = () => {
-            refetchConversations();
-        };
-
-        socket.on('conversation_updated', handleSyncConversations);
-        socket.on('conversation_read', handleSyncConversations);
-        socket.on('conversation_status_updated', handleSyncConversations);
-
-        return () => {
-            socket.off('conversation_updated', handleSyncConversations);
-            socket.off('conversation_read', handleSyncConversations);
-            socket.off('conversation_status_updated', handleSyncConversations);
-        }
-    }, [isAuthenticated, accessToken, refetchConversations]);
-
-    const totalUnreadMessages = useMemo(() => {
-        const list = convRes?.conversations ?? [];
-        return list.reduce((sum, conv) => sum + (conv.unreadCountAdmin || 0), 0);
-    }, [convRes?.conversations]);
 
     const handleConfirmLogout = async () => {
         try {
             setIsLoggingOut(true);
             await logoutUser({}).unwrap();
-            disconnectSocket();
-            dispatch(logout());
-            setIsLogoutDialogOpen(false);
-            navigate('/login');
         } catch (error) {
             console.error("Logout failed:", error);
         } finally {
+            dispatch(logout());
+            setIsLogoutDialogOpen(false);
             setIsLoggingOut(false);
+            navigate('/login');
         }
     };
 
@@ -147,7 +112,7 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
         { to: '/admin/products', icon: Package, label: 'Manage Products' },
         { to: '/admin/orders', icon: ShoppingBag, label: 'Manage Orders' },
         { to: '/admin/transactions', icon: ReceiptIcon, label: 'Transactions' },
-        { to: '/admin/support', icon: Headset, label: 'Customer Support', badgeCount: totalUnreadMessages },
+        { to: '/admin/support', icon: Headset, label: 'Customer Support', badgeCount: unreadChatCount },
         { to: '/admin/inquiries', icon: MessageSquare, label: 'User Inquiries' },
         { to: '/admin/brands', icon: Bookmark, label: 'Manage Brands' },
         { to: '/admin/categories', icon: Tags, label: 'Manage Categories' },
@@ -201,6 +166,7 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
                             icon={item.icon}
                             label={item.label}
                             collapsed={collapsed}
+                            badgeCount={item.badgeCount}
                             active={location.pathname === item.to || (item.to !== '/admin' && location.pathname.startsWith(item.to))}
                         />
                     ))}
@@ -225,7 +191,6 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
             <Dialog open={isLogoutDialogOpen} onOpenChange={setIsLogoutDialogOpen}>
                 <DialogContent className="bg-[#0e1322] border-slate-800 text-slate-100 sm:max-w-md rounded-2xl shadow-2xl">
                     <DialogHeader className="space-y-3 pt-2">
-                        {/* Danger Warning Icon Badge */}
                         <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/20">
                             <AlertTriangle className="size-6" />
                         </div>
@@ -240,7 +205,6 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
                     </DialogHeader>
 
                     <DialogFooter className="mt-4 flex flex-col-reverse sm:flex-row gap-2 bg-transparent border-t-0 p-0">
-                        {/* Cancel Button */}
                         <Button
                             type="button"
                             variant="outline"
@@ -251,7 +215,6 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
                             Cancel
                         </Button>
 
-                        {/* Action Logout Button */}
                         <Button
                             type="button"
                             onClick={handleConfirmLogout}

@@ -59,6 +59,7 @@ export const connectSocket = (options: ConnectSocketOptions = {}): void => {
 };
 
 export const disconnectSocket = (): void => {
+    socket.auth = {};
     if(socket.connected) {
         socket.disconnect();
     }

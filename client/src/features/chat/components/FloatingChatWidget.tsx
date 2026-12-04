@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAppSelector } from '@/hooks/redux.hooks';
 import type { IChatMessage } from '@/types/chat.types';
 import { useCustomerChat } from '../hooks/useCustomerChat';
 import { ChatWidgetHeader } from './widget/ChatWidgetHeader';
@@ -7,7 +8,7 @@ import { ChatWidgetInput } from './widget/ChatWidgetInput';
 import { ChatToggleButton } from './widget/ChatToggleButton';
 import { ChatImageLightbox } from './widget/ChatImageLightbox';
 
-const FloatingChatWidget: React.FC = () => {
+const FloatingChatWidgetContent: React.FC = () => {
     const [isOpen, setIsOpen] = useState(false);
     const [replyingTo, setReplyingTo] = useState<IChatMessage | null>(null);
     const [editingMessage, setEditingMessage] = useState<IChatMessage | null>(null);
@@ -92,6 +93,13 @@ const FloatingChatWidget: React.FC = () => {
             <ChatImageLightbox imageUrl={lightboxImage} onClose={() => setLightboxImage(null)} />
         </div>
     );
+};
+
+const FloatingChatWidget: React.FC = () => {
+    const { isAuthenticated, user } = useAppSelector((state) => state.auth);
+    const authSessionKey = isAuthenticated && user?._id ? `user:${user._id}` : 'guest';
+
+    return <FloatingChatWidgetContent key={authSessionKey} />;
 };
 
 export default FloatingChatWidget;

@@ -3,9 +3,9 @@ import Navbar from "./Navbar"
 import { useAppDispatch, useAppSelector } from "@/hooks/redux.hooks";
 import { useEffect } from "react";
 import { initializeCart } from "@/features/cart/cartSlice";
-import OAuthHandler from "../common/OAuthHandler";
 import CompareBar from "@/features/compare/components/CompareBar";
 import FloatingChatWidget from "@/features/chat/components/FloatingChatWidget";
+import OAuthHandler from "../common/OAuthHandler";
 
 const HIDE_NAVBAR_ROUTES = ["/login", "/register", "/verify-email"];
 const MainLayout = () => {
@@ -22,7 +22,7 @@ const MainLayout = () => {
         }
     }, [isAuthenticated, user, dispatch]);
     return (
-        <div className="min-h-screen flex flex-col bg-[#070913] text-slate-100 font-sans antialiased selection:bg-blue-600 selection:text-white">
+        <div className="min-h-screen flex flex-col bg-[#070913] text-slate-100 font-sans antialiased selection:bg-blue-600 selection:text-white"> 
             <OAuthHandler />
             {!shouldHideNavbar && <Navbar />}
             <main className="grow">
