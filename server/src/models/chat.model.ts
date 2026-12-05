@@ -5,7 +5,14 @@ export interface IMessage extends Document {
   sender: 'user' | 'admin' | 'guest';
   senderId: string;
   text: string;
+  imageUrl?: string;
+  replyTo?: mongoose.Types.ObjectId;
+  isEdited: boolean;
+  editedAt?: Date;
+  isDeleted: boolean;
+  deletedAt?: Date;
   createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface IConversation extends Document {
@@ -25,7 +32,13 @@ const MessageSchema = new Schema<IMessage>(
     conversationId: { type: Schema.Types.ObjectId, ref: 'Conversation', required: true, index: true },
     sender: { type: String, enum: ['user', 'admin', 'guest'], required: true },
     senderId: { type: String, required: true },
-    text: { type: String, required: true, trim: true },
+    text: { type: String, default: '', trim: true },
+    imageUrl: { type: String, default: undefined },
+    replyTo: { type: Schema.Types.ObjectId, ref: 'Message', default: null },
+    isEdited: { type: Boolean, default: false },
+    editedAt: { type: Date, default: undefined },
+    isDeleted: { type: Boolean, default: false },
+    deletedAt: { type: Date, default: undefined },
   },
   { timestamps: true }
 );

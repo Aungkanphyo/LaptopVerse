@@ -14,7 +14,8 @@ import {
     MessageSquare,
     ShoppingBag,
     Loader2,
-    AlertTriangle
+    AlertTriangle,
+    Headset
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -37,9 +38,10 @@ interface SidebarItemProps {
     label: string;
     collapsed: boolean;
     active: boolean;
+    badgeCount?: number;
 }
 
-const SidebarItem = ({ to, icon: Icon, label, collapsed, active }: SidebarItemProps) => {
+const SidebarItem = ({ to, icon: Icon, label, collapsed, active, badgeCount = 0 }: SidebarItemProps) => {
     return (
         <Link
             to={to}
@@ -50,8 +52,30 @@ const SidebarItem = ({ to, icon: Icon, label, collapsed, active }: SidebarItemPr
                     : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-100"
             )}
         >
-            <Icon className={cn("size-5 shrink-0 transition-colors", active ? "text-white" : "text-slate-400 group-hover:text-white")} />
-            {!collapsed && <span className="truncate">{label}</span>}
+            <div className="relative shrink-0">
+                <Icon className={cn("size-5 transition-colors", active ? "text-white" : "text-slate-400 group-hover:text-white")} />
+                {collapsed && badgeCount > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                        {badgeCount > 99 ? '99+' : badgeCount}
+                    </span>
+                )}
+            </div>
+
+            {!collapsed && (
+                <>
+                    <span className="truncate flex-1">{label}</span>
+                    {badgeCount > 0 && (
+                        <span
+                            className={cn(
+                                'min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center',
+                                active ? 'bg-white text-blue-600' : 'bg-rose-500 text-white'
+                            )}
+                        >
+                            {badgeCount > 99 ? '99+' : badgeCount}
+                        </span>
+                    )}
+                </>
+            )}
         </Link>
     );
 };
@@ -59,9 +83,10 @@ const SidebarItem = ({ to, icon: Icon, label, collapsed, active }: SidebarItemPr
 interface AdminSidebarProps {
     collapsed: boolean;
     setCollapsed: (collapsed: boolean) => void;
+    unreadChatCount?: number;
 }
 
-export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => {
+export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: AdminSidebarProps) => {
     const location = useLocation();
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
@@ -73,13 +98,13 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
         try {
             setIsLoggingOut(true);
             await logoutUser({}).unwrap();
-            dispatch(logout());
-            setIsLogoutDialogOpen(false);
-            navigate('/login');
         } catch (error) {
             console.error("Logout failed:", error);
         } finally {
+            dispatch(logout());
+            setIsLogoutDialogOpen(false);
             setIsLoggingOut(false);
+            navigate('/login');
         }
     };
 
@@ -87,6 +112,7 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
         { to: '/admin/products', icon: Package, label: 'Manage Products' },
         { to: '/admin/orders', icon: ShoppingBag, label: 'Manage Orders' },
         { to: '/admin/transactions', icon: ReceiptIcon, label: 'Transactions' },
+        { to: '/admin/support', icon: Headset, label: 'Customer Support', badgeCount: unreadChatCount },
         { to: '/admin/inquiries', icon: MessageSquare, label: 'User Inquiries' },
         { to: '/admin/brands', icon: Bookmark, label: 'Manage Brands' },
         { to: '/admin/categories', icon: Tags, label: 'Manage Categories' },
@@ -140,6 +166,7 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
                             icon={item.icon}
                             label={item.label}
                             collapsed={collapsed}
+                            badgeCount={item.badgeCount}
                             active={location.pathname === item.to || (item.to !== '/admin' && location.pathname.startsWith(item.to))}
                         />
                     ))}
@@ -164,7 +191,6 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
             <Dialog open={isLogoutDialogOpen} onOpenChange={setIsLogoutDialogOpen}>
                 <DialogContent className="bg-[#0e1322] border-slate-800 text-slate-100 sm:max-w-md rounded-2xl shadow-2xl">
                     <DialogHeader className="space-y-3 pt-2">
-                        {/* Danger Warning Icon Badge */}
                         <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/20">
                             <AlertTriangle className="size-6" />
                         </div>
@@ -179,7 +205,6 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
                     </DialogHeader>
 
                     <DialogFooter className="mt-4 flex flex-col-reverse sm:flex-row gap-2 bg-transparent border-t-0 p-0">
-                        {/* Cancel Button */}
                         <Button
                             type="button"
                             variant="outline"
@@ -190,7 +215,6 @@ export const AdminSidebar = ({ collapsed, setCollapsed }: AdminSidebarProps) => 
                             Cancel
                         </Button>
 
-                        {/* Action Logout Button */}
                         <Button
                             type="button"
                             onClick={handleConfirmLogout}

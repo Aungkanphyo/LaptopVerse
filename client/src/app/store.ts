@@ -3,6 +3,7 @@ import { apiSlice } from "./services/apiSlice";
 import authReducer from '../features/auth/authSlice';
 import cartReducer from '../features/cart/cartSlice';
 import compareReducer from '../features/compare/compareSlice';
+import { authListenerMiddleware } from "./middleware/authListenerMiddleware";
 
 export const store = configureStore({
     reducer: {
@@ -12,7 +13,9 @@ export const store = configureStore({
         compare: compareReducer,
     },
     middleware: (getDefaultMiddleware) => 
-        getDefaultMiddleware().concat(apiSlice.middleware),
+        getDefaultMiddleware()
+            .prepend(authListenerMiddleware.middleware) // Add authListenerMiddleware before the default middleware
+            .concat(apiSlice.middleware),
     devTools: process.env.NODE_ENV !== 'production',
 });
 

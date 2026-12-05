@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useLazyGetMeQuery } from "../../features/auth/authApiSlice";
 import { useAppDispatch } from "../../hooks/redux.hooks";
@@ -10,14 +10,15 @@ const OAuthHandler = () => {
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
     const [triggerGetMe] = useLazyGetMeQuery();
+    const hasHandledRef = useRef(false);
 
     useEffect(() => {
         const authStatus = searchParams.get("auth");
 
-        if (authStatus === "success") {
-            navigate("/", { replace: true });
+        if (authStatus === "success" && !hasHandledRef.current) {
+            hasHandledRef.current = true;
 
-            triggerGetMe()
+            triggerGetMe(undefined, false)
                 .unwrap()
                 .then((res) => {
                     if (res?.user) {
@@ -25,7 +26,11 @@ const OAuthHandler = () => {
                         toast.success("Successfully logged in with Google!");
                     }
                 })
-                .catch(() => toast.error("Google authentication failed."));
+                .catch(() => toast.error("Google authentication failed."))
+                .finally(() => {
+                    navigate("/", { replace: true });
+                    hasHandledRef.current = false;
+                });
         }
     }, [searchParams, triggerGetMe, dispatch, navigate]);
 
