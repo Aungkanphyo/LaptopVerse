@@ -4,10 +4,13 @@ import { useAppSelector } from "@/hooks/redux.hooks";
 import { Navigate } from "react-router-dom";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { useAdminChatSync } from "@/features/chat/hooks/useAdminChatSync";
 
 const AdminLayout = () => {
     const { user, isAuthenticated } = useAppSelector((s) => s.auth);
     const [collapsed, setCollapsed] = useState(false);
+
+    const { totalUnreadMessages } = useAdminChatSync();
 
     // Protection logic inside the layout as well
     if (!isAuthenticated || !user || (user.role !== "admin" && user.role !== "manager")) {
@@ -15,9 +18,13 @@ const AdminLayout = () => {
     }
 
     return (
-       <div className="min-h-screen bg-[#070913] text-slate-100 flex">
+        <div className="min-h-screen bg-[#070913] text-slate-100 flex">
             {/* Sidebar */}
-            <AdminSidebar collapsed={collapsed} setCollapsed={setCollapsed} />
+            <AdminSidebar
+                collapsed={collapsed}
+                setCollapsed={setCollapsed}
+                unreadChatCount={totalUnreadMessages}
+            />
 
             {/* Main Content Area */}
             <div className={cn(

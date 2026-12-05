@@ -1,90 +1,49 @@
 import { apiSlice } from "@/app/services/apiSlice";
-
-export interface ICreateOrderRequest {
-    shippingInfo: {
-        address: string;
-        city: string;
-        phoneNo: string;
-        postalCode: string;
-        country: string;
-    };
-    orderItems: Array<{
-        name: string;
-        quantity: number;
-        price: number;
-        image: string;
-        product: string;
-    }>;
-    paymentInfo: {
-        id?: string;
-        status: string;
-    };
-    itemsPrice: number;
-    shippingPrice: number;
-    totalPrice: number;
-}
-
-export interface ICreateOrderResponse {
-    success: boolean;
-    order: unknown;
-}
-
-export interface IOrder {
-    _id: string;
-    orderItems: Array<{
-        name: string;
-        quantity: number;
-        price: number;
-        image: string;
-    }>;
-    paymentInfo: {
-        id?: string;
-        status: 'pending' | 'succeeded' | 'failed';
-    };
-    totalPrice: number;
-    orderStatus: 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
-    createdAt: string;
-}
-
-// Admin Order Details Interface
-export interface IAdminOrder extends IOrder {
-    user: {
-        _id: string;
-        fullName?: string;
-        name?: string;
-        email: string;
-    };
-    shippingInfo: {
-        address: string;
-        city: string;
-        phoneNo: string;
-        postalCode: string;
-        country: string;
-    };
-}
-
-// Verify Payment Request Payload Interface
-export interface IVerifyPaymentRequest {
-    id: string;
-    paymentStatus: 'succeeded' | 'failed';
-    rejectionReason?: string;
-}
+import type { ICreateOrderRequest, ICreateOrderResponse, IGetAllOrdersAdminParams, IGetAllOrdersAdminResponse, IOrder, ITrackOrderRequest, IUpdateOrderStatusRequest, IVerifyPaymentRequest } from "@/types/order.types";
 
 export const orderApiSlice = apiSlice.injectEndpoints({
     endpoints: (builder) => ({
         createOrder: builder.mutation<ICreateOrderResponse, ICreateOrderRequest>({
-            query: (body) => ({
-                url: "/orders/new",
-                method: "POST",
-                body,
-            }),
+            query: (data) => {
+                const { slipFile, ...orderData } = data;
+                if (slipFile) {
+                    const formData = new FormData();
+                    formData.append("slipFile", slipFile);
+                    // Dynamic looping - will work automatically even if new fields are added
+                    Object.entries(orderData).forEach(([key, value]) => {
+                        if (value !== undefined && value !== null) {
+                            if (typeof value === "object") {
+                                formData.append(key, JSON.stringify(value));
+                            } else {
+                                formData.append(key, String(value));
+                            }
+                        }
+                    });
+                    return {
+                        url: "/orders/new",
+                        method: "POST",
+                        body: formData,
+                    };
+                }
+                return {
+                    url: "/orders/new",
+                    method: "POST",
+                    body: orderData,
+                };
+            },
+            invalidatesTags: [
+                { type: "Product", id: "LIST" },
+                { type: "Product", id: "STATS" },
+                "Product",
+                "Order",
+            ],
         }),
         getMyOrders: builder.query<{ success: boolean; orders: IOrder[] }, void>({
             query: () => "/orders/my/orders",
             providesTags: ["Order"],
         }),
         // Admin Endpoint - Get All Orders
-        getAllOrdersAdmin: builder.query<{ success: boolean; count: number; totalAmount: number; orders: IAdminOrder[] }, { status?: string } | void>({
+        getAllOrdersAdmin: builder.query<IGetAllOrdersAdminResponse, IGetAllOrdersAdminParams | void>({
             query: (params) => ({
                 url: "/orders/admin/all",
                 method: "GET",
@@ -101,13 +60,32 @@ export const orderApiSlice = apiSlice.injectEndpoints({
             }),
             invalidatesTags: ["Order"],
         }),
+        // Admin Update Order Status Endpoint
+        updateOrderStatusAdmin: builder.mutation<{ success: boolean; message: string; data: IOrder }, IUpdateOrderStatusRequest>({
+            query: ({ id, ...body }) => ({
+                url: `/orders/admin/${id}`,
+                method: "PUT",
+                body,
+            }),
+            invalidatesTags: ["Order"],
+        }),
+        // Guest Order Tracking API
+        trackOrder: builder.query<{ success: boolean; order: IOrder }, ITrackOrderRequest>({
+            query: ({ orderCode, phoneNo }) => ({
+                url: "/orders/track",
+                method: "POST",
+                body: { orderCode, phoneNo },
+            }),
+        }),
     }),
 });
 
-export const { 
-    useCreateOrderMutation, 
+export const {
+    useCreateOrderMutation,
     useGetMyOrdersQuery,
     useGetAllOrdersAdminQuery,
-    useVerifyPaymentMutation
+    useVerifyPaymentMutation,
+    useUpdateOrderStatusAdminMutation,
+    useTrackOrderQuery,
 } = orderApiSlice;
 

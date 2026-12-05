@@ -8,8 +8,7 @@ const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
     text = "Continue with Google",
 }) => {
     const handleGoogleAuth = () => {
-        const baseUrl =
-            import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api/v1";
+        const baseUrl = import.meta.env.VITE_API_BASE_URL;
         window.location.href = `${baseUrl}/auth/google`;
     };
 

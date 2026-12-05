@@ -6,7 +6,6 @@ import Home from "./pages/Home";
 import ProductDetails from "./features/products/pages/ProductDetails";
 import CartScreen from "./features/cart/CartScreen";
 import { Toaster } from "sonner";
-import ShippingScreen from "./features/cart/ShippingScreen";
 import PaymentScreen from "./features/cart/PaymentScreen";
 import ManualPaymentSettings from "./pages/admin/ManualPaymentSettings";
 import ProductList from "./pages/admin/ProductList";
@@ -24,8 +23,24 @@ import GuideManagement from "./pages/admin/GuideManagement";
 import ContactSettingsPage from "./pages/admin/ContactSettingsPage";
 import InquiryManagement from "./pages/admin/InquiryManagement";
 import AdminProfile from "./pages/admin/AdminProfile";
+import ShippingScreen from "./features/cart/ShippingScreen";
+import ManageOrders from "./pages/admin/ManageOrders";
+import TrackOrder from "./features/orders/pages/TrackOrder";
+import CustomerSupportPage from "./pages/admin/CustomerSupportPage";
 
 const router = createBrowserRouter([
+    {
+        path: "login",
+        element: <Login />,
+    },
+    {
+        path: "register",
+        element: <Register />,
+    },
+    {
+        path: "verify-email",
+        element: <VerifyOtp />,
+    },
     {
         path: "/",
         element: <MainLayout />,
@@ -33,18 +48,6 @@ const router = createBrowserRouter([
             {
                 index: true,
                 element: <Home />,
-            },
-            {
-                path: "login",
-                element: <Login />,
-            },
-            {
-                path: "register",
-                element: <Register />,
-            },
-            {
-                path: "verify-email",
-                element: <VerifyOtp />,
             },
             {
                 path: "products/:id",
@@ -70,6 +73,10 @@ const router = createBrowserRouter([
                 path: "buying-guides",
                 element: <BuyingGuides />,
             },
+            {
+                path: "track-order",
+                element: <TrackOrder />,
+            },
         ]
     },
     {
@@ -83,6 +90,10 @@ const router = createBrowserRouter([
             {
                 path: "products",
                 element: <ProductList />,
+            },
+            {
+                path: "orders",
+                element: <ManageOrders />,
             },
             {
                 path: "inquiries",
@@ -124,6 +135,10 @@ const router = createBrowserRouter([
                 path: "profile",
                 element: <AdminProfile />,
             },
+            {
+                path: "support",
+                element: <CustomerSupportPage />,
+            }
         ]
     }
 ]);

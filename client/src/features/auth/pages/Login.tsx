@@ -1,6 +1,6 @@
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { useAppDispatch } from "../../../hooks/redux.hooks";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useLogin2FAMutation, useLoginMutation } from "../authApiSlice";
 import { useState } from "react";
 import { setCredentials } from "../authSlice";
@@ -20,6 +20,7 @@ const Login = () => {
     // Redux & Router Setup
     const dispatch = useAppDispatch();
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
     const [login, { isLoading }] = useLoginMutation();
     const [login2FA, { isLoading: is2FALoading }] = useLogin2FAMutation(); // 2FA Login Mutation Hook
 
@@ -29,10 +30,19 @@ const Login = () => {
     const [userIdFor2FA, setUserIdFor2FA] = useState<string | null>(null);
     const [twoFactorCode, setTwoFactorCode] = useState<string>('');
 
+    const clearUrlError = () => {
+        if (searchParams.has("error")) {
+            const nextParams = new URLSearchParams(searchParams);
+            nextParams.delete("error");
+            setSearchParams(nextParams, { replace: true });
+        }
+    };
+
     // Form submit logic (Email & Password Login)
     const onSubmit: SubmitHandler<ILoginForm> = async (data) => {
         try {
             setApiError(null);
+            clearUrlError();
             const response = await login(data).unwrap();
 
             // backend requests 2FA, it will transition to the 2FA step
@@ -100,7 +110,6 @@ const Login = () => {
 
     return (
         <div className="min-h-screen flex flex-col items-center justify-center bg-[#070a13] text-slate-100 py-12 px-4 sm:px-6 lg:px-8">
-
             {/* Top Tab Switcher */}
             <div className="mb-6 p-1 bg-[#0d1324] border border-slate-800/80 rounded-full flex items-center gap-1 shadow-md">
                 <button
@@ -120,12 +129,12 @@ const Login = () => {
             <div className="max-w-md w-full space-y-6 bg-[#0b0f1d] p-8 rounded-2xl border border-slate-800/80 shadow-2xl backdrop-blur-sm">
                 <div className="text-center space-y-1.5">
                     <h2 className="text-2xl font-bold tracking-tight text-white">
-                        {is2FARequired ? 'Two-Factor Authentication' : 'Welcome back'}
+                        {is2FARequired ? "Two-Factor Authentication" : "Welcome back"}
                     </h2>
                     <p className="text-xs text-slate-400">
                         {is2FARequired
-                            ? 'Enter the 6-digit code from your authenticator app'
-                            : 'Sign in to your account to continue'}
+                            ? "Enter the 6-digit code from your authenticator app"
+                            : "Sign in to your account to continue"}
                     </p>
                 </div>
 
@@ -155,7 +164,7 @@ const Login = () => {
                             disabled={is2FALoading}
                             className="w-full flex justify-center py-3 px-4 text-xs font-semibold rounded-xl text-white bg-blue-600 hover:bg-blue-500 shadow-[0_0_20px_rgba(37,99,235,0.35)] disabled:opacity-60 transition-all"
                         >
-                            {is2FALoading ? 'Verifying...' : 'Verify Code & Sign In'}
+                            {is2FALoading ? "Verifying..." : "Verify Code & Sign In"}
                         </button>
 
                         <div className="text-center pt-1">
@@ -184,19 +193,18 @@ const Login = () => {
 
                         <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
                             <div className="space-y-3.5">
-                                {/* Email Input */}
                                 <AuthInput
                                     label="Email Address"
                                     type="email"
                                     placeholder="you@example.com"
                                     leftIcon={<Mail className="h-4 w-4 text-slate-400" />}
                                     error={errors.email?.message}
-                                    {...register('email', {
-                                        required: 'Email is required',
+                                    {...register("email", {
+                                        required: "Email is required",
                                         pattern: {
                                             value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
-                                            message: 'Invalid email address'
-                                        }
+                                            message: "Invalid email address",
+                                        },
                                     })}
                                 />
                                 <AuthInput
@@ -205,8 +213,8 @@ const Login = () => {
                                     placeholder="••••••••"
                                     leftIcon={<Lock className="h-4 w-4 text-slate-400" />}
                                     error={errors.password?.message}
-                                    {...register('password', {
-                                        required: 'Password is required'
+                                    {...register("password", {
+                                        required: "Password is required",
                                     })}
                                 />
                             </div>
@@ -217,13 +225,16 @@ const Login = () => {
                                     disabled={isLoading}
                                     className="w-full flex justify-center py-3 px-4 text-xs font-semibold rounded-xl text-white bg-blue-600 hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/50 shadow-[0_0_20px_rgba(37,99,235,0.35)] disabled:opacity-60 transition-all"
                                 >
-                                    {isLoading ? 'Signing in...' : 'Sign In'}
+                                    {isLoading ? "Signing in..." : "Sign In"}
                                 </button>
                             </div>
 
                             <div className="flex items-center justify-center text-xs pt-2">
-                                <span className="text-slate-400">Don't have an account?</span>
-                                <Link to="/register" className="ml-1.5 font-semibold text-blue-500 hover:text-blue-400 transition-colors">
+                                <span className="text-slate-400">Don&apos;t have an account?</span>
+                                <Link
+                                    to="/register"
+                                    className="ml-1.5 font-semibold text-blue-500 hover:text-blue-400 transition-colors"
+                                >
                                     Sign up here
                                 </Link>
                             </div>

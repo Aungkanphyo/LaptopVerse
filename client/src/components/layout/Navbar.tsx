@@ -4,7 +4,7 @@ import { useAppDispatch, useAppSelector } from "../../hooks/redux.hooks"
 import { useLogoutMutation } from "../../features/auth/authApiSlice";
 import { logout } from "../../features/auth/authSlice";
 import Search from "./Search";
-import { GitCompare, Menu, PackageCheck, ShoppingCart, X } from "lucide-react";
+import { GitCompare, PackageCheck, ShoppingCart } from "lucide-react";
 import { AiAdvisorModal } from "@/features/ai/components/AiAdvisorModal";
 import { useState } from "react";
 import { UserMenuDropdown } from "./UserMenuDropdown";
@@ -44,11 +44,11 @@ const Navbar = () => {
                         </span>
                     </Link>
 
-                    {/* Desktop Navigation Links */}
-                    <div className="hidden xl:flex items-center gap-5 2xl:gap-7 shrink-0">
+                    {/* Navigation Links */}
+                    <div className="hidden lg:flex items-center gap-6 xl:gap-8 shrink-0">
                         <Link
                             to="/track-order"
-                            className="text-sm font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap flex items-center gap-1.5"
+                            className="text-base font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap flex items-center gap-1.5"
                         >
                             <PackageCheck className="w-4 h-4 text-blue-400" />
                             Track Order

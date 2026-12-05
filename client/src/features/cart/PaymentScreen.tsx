@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
@@ -19,7 +19,6 @@ const PaymentScreen = () => {
     const dispatch = useAppDispatch();
 
     const cart = useAppSelector((state) => state.cart);
-    const { isAuthenticated } = useAppSelector((state) => state.auth);
 
     const { data, isLoading, isError } = useGetPublicManualPaymentInfoQuery();
     const [createOrder, { isLoading: isPlacingOrder }] = useCreateOrderMutation();
@@ -28,9 +27,11 @@ const PaymentScreen = () => {
     const [userPickedIndex, setUserPickedIndex] = useState<number | null>(null);
     const [slipFile, setSlipFile] = useState<File | null>(null);
     const [slipPreview, setSlipPreview] = useState<string | null>(null);
+    const isSubmittedRef = useRef<boolean>(false);
 
     // Early Navigation Guard
     useEffect(() => {
+        if (isSubmittedRef.current) return;
         if (cart.cartItems.length === 0) {
             navigate("/cart");
         } else if (!cart.shippingInfo) {
@@ -74,12 +75,6 @@ const PaymentScreen = () => {
     };
 
     const handlePlaceOrder = async () => {
-        if (!isAuthenticated) {
-            toast.error("Please login to place an order.");
-            navigate("/login");
-            return;
-        }
-
         if (!cart.shippingInfo) return;
 
         if (paymentMethod === "online") {
@@ -102,8 +97,6 @@ const PaymentScreen = () => {
                 product: item._id,
             }));
 
-            // NOTE: If you need to send slipFile, upload it to Cloudinary/S3 here first,
-            // or send FormData to createOrder mutation.
             const paymentInfo =
                 paymentMethod === "online"
                     ? {
@@ -124,7 +117,7 @@ const PaymentScreen = () => {
                 );
             }
 
-            await createOrder({
+            const res = await createOrder({
                 shippingInfo: {
                     address: cart.shippingInfo.address,
                     city: cart.shippingInfo.city,
@@ -135,18 +128,28 @@ const PaymentScreen = () => {
                 orderItems,
                 paymentInfo,
                 itemsPrice: cart.itemsPrice,
-                shippingPrice: cart.shippingPrice,
                 totalPrice: cart.totalPrice,
+                slipFile: paymentMethod === "online" ? slipFile : null,
             }).unwrap();
-
+            isSubmittedRef.current = true;
+            const createdOrderCode = res.order?.orderCode;
+            const userPhoneNo = res.order?.shippingInfo?.phoneNo || cart.shippingInfo.phoneNo;
             dispatch(clearCartItems());
             toast.success(
                 paymentMethod === "online"
                     ? "Order placed! We will confirm your payment receipt soon."
                     : "COD Order Placed Successfully!"
             );
-            navigate("/");
+            if (createdOrderCode) {
+                navigate(
+                    `/track-order?orderCode=${createdOrderCode}&phoneNo=${encodeURIComponent(userPhoneNo)}`,
+                    { replace: true }
+                );
+            } else {
+                toast.error("Order placed, but missing tracking details.");
+            }
         } catch (err: unknown) {
+            isSubmittedRef.current = false;
             let message = "Failed to place order";
             if (isFetchBaseQueryError(err)) {
                 message = (err.data as { message?: string })?.message || message;
@@ -193,7 +196,6 @@ const PaymentScreen = () => {
                     ) : (
                         <CodSection
                             itemsPrice={cart.itemsPrice || 0}
-                            shippingPrice={cart.shippingPrice || 0}
                             totalPrice={cart.totalPrice || 0}
                             onSubmitOrder={handlePlaceOrder}
                             isPlacingOrder={isPlacingOrder}

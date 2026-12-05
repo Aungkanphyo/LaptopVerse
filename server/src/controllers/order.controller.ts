@@ -1,10 +1,10 @@
 import { NextFunction, Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler";
-import Order, { IOrder, OrderStatus } from "../models/order.model";
 import { AppError } from "../utils/error.utils";
-import Product from "../models/product.model";
-import sendEmail from "../utils/sendEmail";
-import { getPaymentApprovedTemplate, getPaymentRejectedTemplate } from "../utils/emailTemplates";
+import { safeJsonParse } from "../utils/safeJsonParse.utils";
+import { uploadToCloudinary } from "../config/cloudinary.config";
+import * as orderService from "../services/order.service";
+import { OrderStatus } from "../models/order.model";
 
 // User Controller function
 /**
@@ -13,27 +13,42 @@ import { getPaymentApprovedTemplate, getPaymentRejectedTemplate } from "../utils
  * @access Private (User)
  */
 export const newOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const {
-        shippingInfo,
-        orderItems,
-        paymentInfo,
-        itemsPrice,
-        shippingPrice,
-        totalPrice,
-    } = req.body;
+    const shippingInfo = safeJsonParse(req.body.shippingInfo);
+    const orderItems = safeJsonParse(req.body.orderItems);
+    const paymentInfo = safeJsonParse(req.body.paymentInfo);
 
-    const isPaid = paymentInfo?.status === 'succeeded';
+   if (!shippingInfo || !orderItems || !Array.isArray(orderItems) || orderItems.length === 0) {
+        return next(new AppError("The information is incomplete. (Invalid Order Data)", 400));
+    }
 
-    const order = await Order.create({
-        shippingInfo,
-        orderItems,
-        paymentInfo,
-        itemsPrice,
-        shippingPrice,
-        totalPrice,
-        ...(isPaid ? { paidAt: Date.now() } : {}),
-        user: req.userId, // From protect middleware
-    });
+    const itemsPrice = Number(req.body.itemsPrice) || 0;
+    const totalPrice = Number(req.body.totalPrice) || 0;
+
+    let slipUrl: string | undefined = undefined;
+    let slipPublicId: string | undefined = undefined;
+
+    // Payment Slip File Upload Processing
+    if (req.file && req.file.buffer) {
+        const result = await uploadToCloudinary(req.file.buffer, "payment_slips");
+        slipUrl = result.secure_url || result.url;
+        slipPublicId = result.public_id;
+    }
+
+    const finalPaymentInfo = {
+        ...paymentInfo,
+        ...(slipUrl ? { slipUrl, slipPublicId } : {}),
+    };
+
+    const order = await orderService.createOrderService(
+        {
+            shippingInfo,
+            orderItems,
+            paymentInfo: finalPaymentInfo,
+            itemsPrice,
+            totalPrice,
+        },
+        req.userId as string
+    );
 
     res.status(201).json({
         success: true,
@@ -47,26 +62,11 @@ export const newOrder = asyncHandler(async (req: Request, res: Response, next: N
  * @access Private (User/Admin)
  */
 export const getSingleOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const order = await Order.findById(req.params.id).populate('user', 'name email');
-    const currentUserId = req.userId?.toString();
-    const currentUserRole = req.user?.role;
-
-    if (!order) {
-        return next(new AppError('Order not found with this ID', 404));
-    }
-
-    const orderUser = order.user as any;
-    const orderOwnerId = orderUser._id.toString();
-
-    // Authorization check
-    const isOwner = orderOwnerId === currentUserId;
-    const isAdmin = currentUserRole === 'admin';
-
-    if (!isOwner && !isAdmin) {
-        return next(
-            new AppError('You are not authorized to view this order details.', 403)
-        );
-    }
+    const order = await orderService.getSingleOrderService(
+        req.params.id,
+        req.userId?.toString(),
+        req.user?.role
+    );
 
     res.status(200).json({
         success: true,
@@ -80,7 +80,7 @@ export const getSingleOrder = asyncHandler(async (req: Request, res: Response, n
  * @access Private (User)
  */
 export const myOrders = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const orders = await Order.find({ user: req.userId });
+    const orders = await orderService.getUserOrdersService(req.userId as string);
 
     res.status(200).json({
         success: true,
@@ -95,75 +95,55 @@ export const myOrders = asyncHandler(async (req: Request, res: Response, next: N
  * @access Private (Admin)
  */
 export const getAllOrders = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const filter: Partial<IOrder> = {};
+    const page = parseInt(req.query.page as string, 10);
+    const limit = parseInt(req.query.limit as string, 10);
+    const status = req.query.status as string;
+    const keyword = req.query.keyword as string;
+    const paymentStatus = req.query.paymentStatus as string;
 
-    // Get orderStatus from URL Query Parameter (e.g: ?status=Processing)
-    if (req.query.status) {
-        filter.orderStatus = req.query.status.toString() as OrderStatus;
-    }
-
-    const orders = await Order.find(filter).populate('user', 'fullName name email').sort({ createdAt: -1 });
-
-    // Calculate Total Amount of all orders (For Dashboard Analytics)
-    const totalAmount = orders.reduce((sum, order) => sum + order.totalPrice, 0);
+    const result = await orderService.getAllOrdersAdminService({
+        page,
+        limit,
+        status,
+        keyword,
+        paymentStatus,
+    });
 
     res.status(200).json({
         success: true,
-        count: orders.length,
-        totalAmount,
-        orders,
+        ...result,
     });
 });
 
 /**
- * @desc Update Order Status (Processing -> Shipped -> Delivered)
+ * @desc Update Order Status (Processing -> Shipped -> Delivered / Cancelled)
  * @route PUT /api/v1/orders/admin/:id
  * @access Private (Admin)
  */
 export const updateOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const order = await Order.findById(req.params.id);
+    const { status, courierName, trackingNumber, cancellationReason } = req.body;
 
-    if (!order) {
-        return next(new AppError('Order not found with this ID', 404));
-    }
-
-    if (order.orderStatus === 'Delivered') {
-        return next(new AppError('You have already delivered this order', 400));
-    }
-
-    // Logic to deduct stock when the status changes to 'Shipped
-    if (req.body.status === 'Shipped') {
-        order.orderItems.forEach(async (o) => {
-            await updateStock(o.product.toString(), o.quantity);
-        });
-    }
-
-    order.orderStatus = req.body.status;
-
-    if (req.body.status === 'Delivered') {
-        order.deliveredAt = new Date(Date.now());
-    }
-
-    await order.save({ validateBeforeSave: false });
+    const order = await orderService.updateOrderStatusAdminService(req.params.id, {
+        status,
+        courierName,
+        trackingNumber,
+        cancellationReason,
+    });
 
     res.status(200).json({
         success: true,
+        message: `Order status updated to ${status}`,
+        data: order,
     });
 });
 
 /**
- * @desc Delete Order
+ * @desc Delete Order (Admin)
  * @route DELETE /api/v1/orders/admin/:id
  * @access Private (Admin)
  */
 export const deleteOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const order = await Order.findById(req.params.id);
-
-    if (!order) {
-        return next(new AppError('Order not found with this ID', 404));
-    }
-
-    await order.deleteOne();
+    await orderService.deleteOrderService(req.params.id);
 
     res.status(200).json({
         success: true,
@@ -178,39 +158,17 @@ export const deleteOrder = asyncHandler(async (req: Request, res: Response, next
  */
 // Admin Payment Verification Endpoint
 export const verifyPayment = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { paymentStatus, rejectionReason } = req.body; // paymentStatus: 'succeeded' | 'failed'
+    const { paymentStatus, rejectionReason } = req.body;
 
-    const order = await Order.findById(req.params.id).populate<{ user: { fullName: string; email: string } }>('user', 'fullName email');
-
-    if (!order) {
-        return next(new AppError('Order not found', 404));
+    if (!['succeeded', 'failed'].includes(paymentStatus)) {
+        return next(new AppError("Invalid payment status value.", 400));
     }
 
-    order.paymentInfo.status = paymentStatus;
-    if (paymentStatus === 'succeeded') {
-        order.paidAt = new Date(Date.now());
-    }
-    await order.save();
-
-    // Send Email to User
-    try {
-        const orderIdString = order._id.toString();
-        if (paymentStatus === 'succeeded') {
-            await sendEmail({
-                email: order.user.email,
-                subject: `Payment Confirmed - Order #${order._id}`,
-                html: getPaymentApprovedTemplate(order.user.fullName, orderIdString, order.totalPrice),
-            });
-        } else if (paymentStatus === 'failed') {
-            await sendEmail({
-                email: order.user.email,
-                subject: `Payment Verification Issue - Order #${order._id}`,
-                html: getPaymentRejectedTemplate(order.user.fullName, orderIdString, rejectionReason),
-            });
-        }
-    } catch (error) {
-        console.error("Payment notification email failed to send:", error);
-    }
+    const order = await orderService.verifyPaymentService(
+        req.params.id,
+        paymentStatus,
+        rejectionReason
+    );
 
     res.status(200).json({
         success: true,
@@ -219,11 +177,22 @@ export const verifyPayment = asyncHandler(async (req: Request, res: Response, ne
     });
 });
 
-// Helper function
-async function updateStock(id: string, quantity: number) {
-    const product = await Product.findById(id);
-    if (product) {
-        product.stock -= quantity;
-        await product.save({ validateBeforeSave: false });
+/**
+ * @desc Track Guest/User Order using Order ID and Phone Number
+ * @route POST /api/v1/orders/track
+ * @access Public
+ */
+export const trackOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const { orderCode, phoneNo } = req.body;
+
+    if (typeof orderCode !== "string" || typeof phoneNo !== "string" || !orderCode.trim() || !phoneNo.trim()) {
+        return next(new AppError("Please provide both Order ID and Phone Number", 400));
     }
-}
+
+    const order = await orderService.trackOrderService(orderCode, phoneNo);
+
+    res.status(200).json({
+        success: true,
+        order,
+    });
+});
