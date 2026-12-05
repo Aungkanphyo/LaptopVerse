@@ -4,7 +4,7 @@ import { useAppDispatch, useAppSelector } from "../../hooks/redux.hooks"
 import { useLogoutMutation } from "../../features/auth/authApiSlice";
 import { logout } from "../../features/auth/authSlice";
 import Search from "./Search";
-import { GitCompare, PackageCheck, ShoppingCart } from "lucide-react";
+import { GitCompare, Menu, PackageCheck, ShoppingCart, X } from "lucide-react";
 import { AiAdvisorModal } from "@/features/ai/components/AiAdvisorModal";
 import { useState } from "react";
 import { UserMenuDropdown } from "./UserMenuDropdown";
