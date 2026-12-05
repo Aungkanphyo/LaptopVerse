@@ -4,8 +4,10 @@ import { useAppDispatch, useAppSelector } from "../../hooks/redux.hooks"
 import { useLogoutMutation } from "../../features/auth/authApiSlice";
 import { logout } from "../../features/auth/authSlice";
 import Search from "./Search";
-import { GitCompare, ShoppingCart } from "lucide-react";
+import { GitCompare, Menu, PackageCheck, ShoppingCart, X } from "lucide-react";
 import { AiAdvisorModal } from "@/features/ai/components/AiAdvisorModal";
+import { useState } from "react";
+import { UserMenuDropdown } from "./UserMenuDropdown";
 
 const Navbar = () => {
     const { user, isAuthenticated } = useAppSelector((state) => state.auth);
@@ -13,60 +15,67 @@ const Navbar = () => {
     const { compareItems } = useAppSelector((state) => state.compare);
     const dispatch = useAppDispatch();
     const navigate = useNavigate();
-    const [logoutUser] = useLogoutMutation();
+    const [logoutUser, { isLoading: isLoggingOut }] = useLogoutMutation();
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
     const cartCount = cartItems.reduce((acc, item) => acc + item.qty, 0);
 
     const handleLogout = async () => {
         try {
             await logoutUser({}).unwrap();
-            dispatch(logout());
-            navigate('/login');
         } catch (error) {
             console.error("Logout failed:", error);
+        } finally {
+            dispatch(logout());
+            navigate("/login");
         }
     };
     return (
         <nav className="bg-[#0a0d18]/90 backdrop-blur-xl border-b border-slate-800/80 sticky top-0 z-50 transition-all">
-            <div className="max-w-360 mx-auto px-4 sm:px-6 lg:px-10">
-                <div className="flex justify-between h-24 items-center gap-4 lg:gap-8">
-
+            <div className="max-w-360 mx-auto px-3 sm:px-6 lg:px-8">
+                <div className="flex justify-between h-18 sm:h-20 items-center gap-2 sm:gap-4 lg:gap-6">
                     {/* Brand Logo */}
                     <Link to="/" className="flex items-center gap-2 shrink-0">
-                        <div className="size-11 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white text-base shadow-[0_0_15px_rgba(37,99,235,0.5)]">
+                        <div className="size-9 sm:size-10 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white text-sm sm:text-base shadow-[0_0_15px_rgba(37,99,235,0.5)]">
                             LV
                         </div>
-                        <span className="text-3xl font-extrabold tracking-tight text-white">
+                        <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
                             Laptop<span className="text-blue-500">Verse</span>
                         </span>
                     </Link>
 
-                    {/* Navigation Links */}
-                    <div className="hidden lg:flex items-center gap-6 xl:gap-8 shrink-0">
+                    {/* Desktop Navigation Links */}
+                    <div className="hidden xl:flex items-center gap-5 2xl:gap-7 shrink-0">
+                        <Link
+                            to="/track-order"
+                            className="text-sm font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap flex items-center gap-1.5"
+                        >
+                            <PackageCheck className="w-4 h-4 text-blue-400" />
+                            Track Order
+                        </Link>
                         <HashLink
                             smooth
                             to="/#buying-guides"
-                            className="text-base font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap"
+                            className="text-sm font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap"
                         >
                             Buying Guides
                         </HashLink>
                         <HashLink
                             smooth
                             to="/#contact"
-                            className="text-base font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap"
+                            className="text-sm font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap"
                         >
                             Contact Us
                         </HashLink>
                     </div>
 
-                    {/* Search Input Container */}
-                    <div className="flex-1 max-w-md mx-2">
+                    {/* Search Input Container (min-w-0 allows shrinking cleanly on zoom) */}
+                    <div className="hidden sm:block flex-1 min-w-0 max-w-md">
                         <Search />
                     </div>
 
                     {/* Right Menu Action Buttons */}
-                    <div className="flex items-center gap-4 shrink-0">
-
+                    <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
                         <AiAdvisorModal />
 
                         {/* Compare Icon */}
@@ -74,9 +83,9 @@ const Navbar = () => {
                             className="relative p-2 hover:bg-slate-800/60 rounded-full transition-colors group cursor-pointer border border-transparent hover:border-slate-700"
                             title="Compare Laptops"
                         >
-                            <GitCompare className="size-7 text-slate-300 group-hover:text-blue-400 transition-colors" />
+                            <GitCompare className="size-5 sm:size-6 text-slate-300 group-hover:text-blue-400 transition-colors" />
                             {compareItems.length > 0 && (
-                                <span className="absolute -top-1 -right-1 bg-blue-600 text-white text-xs font-bold size-5 flex items-center justify-center rounded-full shadow-md">
+                                <span className="absolute -top-0.5 -right-0.5 bg-blue-600 text-white text-[10px] font-bold size-4.5 flex items-center justify-center rounded-full shadow-md">
                                     {compareItems.length}
                                 </span>
                             )}
@@ -87,9 +96,9 @@ const Navbar = () => {
                             to="/cart"
                             className="relative p-2 hover:bg-slate-800/60 rounded-full transition-colors group border border-transparent hover:border-slate-700"
                         >
-                            <ShoppingCart className="size-7 text-slate-300 group-hover:text-blue-400 transition-colors" />
+                            <ShoppingCart className="size-5 sm:size-6 text-slate-300 group-hover:text-blue-400 transition-colors" />
                             {cartCount > 0 && (
-                                <span className="absolute -top-1 -right-1 bg-blue-600 text-white text-xs font-bold size-5 flex items-center justify-center rounded-full shadow-md">
+                                <span className="absolute -top-0.5 -right-0.5 bg-blue-600 text-white text-[10px] font-bold size-4.5 flex items-center justify-center rounded-full shadow-md">
                                     {cartCount}
                                 </span>
                             )}
@@ -97,39 +106,68 @@ const Navbar = () => {
 
                         {/* Auth Controls */}
                         {isAuthenticated && user ? (
-                            <div className="flex items-center gap-3 pl-3 border-l border-slate-800">
-                                <Link
-                                    to="/profile"
-                                    className="text-base font-medium text-slate-200 hover:text-blue-400 transition-colors"
-                                >
-                                    Hi, {user.fullName.split(" ")[0]}
-                                </Link>
-                                {(user.role === 'admin' || user.role === 'manager') && (
-                                    <Link
-                                        to="/admin/products"
-                                        className="text-base font-semibold text-slate-400 hover:text-white transition-colors px-3 py-1.5 rounded bg-slate-800/80"
-                                    >
-                                        Admin
-                                    </Link>
-                                )}
-                                <button
-                                    onClick={handleLogout}
-                                    className="text-base font-semibold text-red-400 hover:text-red-300 transition-colors px-2 py-1"
-                                >
-                                    Logout
-                                </button>
-                            </div>
+                            <UserMenuDropdown
+                                user={user}
+                                onLogout={handleLogout}
+                                isLoggingOut={isLoggingOut}
+                            />
                         ) : (
                             <Link
                                 to="/login"
-                                className="text-base font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 px-5 py-3 rounded-xl border border-slate-700 transition-all"
+                                className="text-xs sm:text-sm font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl border border-slate-700 transition-all whitespace-nowrap"
                             >
                                 Sign In
                             </Link>
                         )}
+
+                        {/* Responsive Menu Button (visible below xl / when zoomed in) */}
+                        <button
+                            type="button"
+                            onClick={() => setMobileMenuOpen((prev) => !prev)}
+                            aria-label="Toggle navigation menu"
+                            className="xl:hidden p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors cursor-pointer"
+                        >
+                            {mobileMenuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+                        </button>
                     </div>
                 </div>
             </div>
+
+            {/* Collapsible Drawer for Zoomed / Tablet / Mobile Views */}
+            {mobileMenuOpen && (
+                <div className="xl:hidden border-t border-slate-800/80 bg-[#0a0d18] px-4 py-4 space-y-3">
+                    <div className="sm:hidden">
+                        <Search />
+                    </div>
+
+                    <div className="flex flex-col space-y-1">
+                        <Link
+                            to="/track-order"
+                            onClick={() => setMobileMenuOpen(false)}
+                            className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800/70 hover:text-white transition-colors"
+                        >
+                            <PackageCheck className="w-4 h-4 text-blue-400" />
+                            Track Order
+                        </Link>
+                        <HashLink
+                            smooth
+                            to="/#buying-guides"
+                            onClick={() => setMobileMenuOpen(false)}
+                            className="px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800/70 hover:text-white transition-colors"
+                        >
+                            Buying Guides
+                        </HashLink>
+                        <HashLink
+                            smooth
+                            to="/#contact"
+                            onClick={() => setMobileMenuOpen(false)}
+                            className="px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800/70 hover:text-white transition-colors"
+                        >
+                            Contact Us
+                        </HashLink>
+                    </div>
+                </div>
+            )}
         </nav>
     )
 }
