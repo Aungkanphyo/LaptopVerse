@@ -9,7 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { XCircle, Loader2, AlertTriangle } from "lucide-react";
-import type { IAdminOrder } from "@/features/orders/orderApiSlice";
+import type { IAdminOrder } from "@/types/order.types";
 
 interface RejectReasonModalProps {
     isOpen: boolean;

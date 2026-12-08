@@ -8,7 +8,7 @@ import * as activityLogController from "../controllers/activityLog.controller";
 import { exportLimiter } from '../middlewares/rateLimiter.middleware';
 import * as categoryController from "../controllers/category.controller";
 import * as brandController from "../controllers/brand.controller";
-import { manualPaymentSettingsSchema, validate } from "../middlewares/validation";
+import { createCategorySchema, manualPaymentSettingsSchema, updateCategorySchema, validate, ValidationSource } from "../middlewares/validation";
 import { getManualPaymentSettingsAdmin, updateManualPaymentSettingsAdmin } from "../controllers/manualPaymentSettings.controller";
 import * as guideController from "../controllers/guide.controller";
 import * as contactSettingsController from "../controllers/contactSettings.controller"
@@ -16,7 +16,7 @@ import * as contactSettingsController from "../controllers/contactSettings.contr
 const router = Router();
 
 // Global middlewares for all admin routes
-router.use(protect, authorize('admin'), auditLogger); // Apply middlewares to all admin routes
+router.use(protect, authorize('admin', 'manager'), auditLogger); // Apply middlewares to all admin routes
 
 // GET /api/v1/admin/dashboard-stats
 router.get('/dashboard-stats', getDashboardOverview);
@@ -44,17 +44,14 @@ router.get('/analytics/export-orders', exportLimiter, analyticsController.export
 // Activity Logs (Audit Trail)
 router.get('/activity-logs', activityLogController.getActivityLogs); // Get activity logs with filtering and pagination
 
-router.post('/categories', categoryController.createCategory);
-router.post('/brands', brandController.createBrand);
-
 // Manual Payment Settings (KPay / AYA Pay / Wave / etc.)
 router.get('/manual-payment', getManualPaymentSettingsAdmin);
 router.put('/manual-payment', validate(manualPaymentSettingsSchema), updateManualPaymentSettingsAdmin);
 
 // Category Routes
 router.get('/categories', categoryController.getAllCategoriesAdmin);
-router.post('/categories', categoryController.createCategory);
-router.put('/categories/:id', categoryController.updateCategory);
+router.post('/categories', validate(createCategorySchema, ValidationSource.BODY),categoryController.createCategory);
+router.put('/categories/:id', validate(updateCategorySchema, ValidationSource.BODY), categoryController.updateCategory);
 router.patch('/categories/:id/toggle-status', categoryController.toggleCategoryStatus);
 
 // Brand Routes

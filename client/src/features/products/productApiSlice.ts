@@ -1,7 +1,8 @@
 
 import { connectSocket, socket } from "@/lib/socket";
 import { apiSlice } from "../../app/services/apiSlice";
-import type { IBrandItem, ICategoryItem, IProductQueryParams, IProductResponse, IReviewResponse, ISingleProductResponse } from "../../types/product.types";
+import type { RootState } from "../../app/store";
+import type { IBrandItem, ICategoryItem, ICategoryQueryParams, IProductQueryParams, IProductResponse, IProductStats, IReviewResponse, ISingleProductResponse, ProductType } from "../../types/product.types";
 
 export const productApiSlice = apiSlice.injectEndpoints({
     endpoints: (builder) => ({
@@ -23,11 +24,10 @@ export const productApiSlice = apiSlice.injectEndpoints({
 
             async onCacheEntryAdded(
                 _arg,
-                { updateCachedData, cacheDataLoaded, cacheEntryRemoved, dispatch }
+                { updateCachedData, cacheDataLoaded, cacheEntryRemoved, dispatch, getState }
             ) {
                 // Function that will automatically update the Redux Cache when a Socket Event is received
                 const handleStockUpdate = (data: { products: Array<{ productId: string; newStock: number }> }) => {
-                    console.log('⚡ [RTK Query Cache] Received stock:updated payload:', data);
                     // Instantly updating the relevant stock in the product list.
                     updateCachedData((draft) => {
                         if (!draft?.products) return;
@@ -35,10 +35,7 @@ export const productApiSlice = apiSlice.injectEndpoints({
                         data.products.forEach(({ productId, newStock }) => {
                             const targetProduct = draft.products.find((p) => String(p._id) === String(productId));
                             if (targetProduct) {
-                                console.log(`✅ [RTK Query Cache] Updated stock for product ${productId}: ${targetProduct.stock} -> ${newStock}`);
                                 targetProduct.stock = newStock;
-                            } else {
-                                console.warn(`⚠️ [RTK Query Cache] Product ID ${productId} not found in current cache list.`);
                             }
                         });
                     });
@@ -48,8 +45,11 @@ export const productApiSlice = apiSlice.injectEndpoints({
 
                 try {
                     await cacheDataLoaded;
-                    const token = localStorage.getItem('token') || undefined;
-                    connectSocket(token);
+                    const { accessToken, isAuthenticated } = (getState() as RootState).auth;
+                    connectSocket({
+                        token: accessToken ?? undefined,
+                        isAuthenticated,
+                    });
                     socket.on('stock:updated', handleStockUpdate);
                 } catch (err) {
                     console.error("Socket Cache Handler Error:", err);
@@ -75,7 +75,7 @@ export const productApiSlice = apiSlice.injectEndpoints({
             ],
         }),
 
-        getProductStats: builder.query<{ stats: { totalProducts: number; inStock: number; outOfStock: number } }, void>({
+        getProductStats: builder.query<{ stats: IProductStats }, void>({
             query: () => '/products/admin/stats',
             providesTags: [{ type: 'Product', id: 'STATS' }],
         }),
@@ -102,6 +102,7 @@ export const productApiSlice = apiSlice.injectEndpoints({
             invalidatesTags: (_result, _error, { id }) => [
                 { type: 'Product', id },
                 { type: 'Product', id: 'LIST' },
+                { type: 'Product', id: 'STATS' },
             ],
         }),
 
@@ -110,15 +111,35 @@ export const productApiSlice = apiSlice.injectEndpoints({
                 url: `/products/admin/${id}`,
                 method: 'DELETE',
             }),
-            invalidatesTags: [{ type: 'Product', id: 'LIST' }],
+            invalidatesTags: [
+                { type: 'Product', id: 'LIST' },
+                { type: 'Product', id: 'STATS' }
+            ],
         }),
 
-        // Categories Endpoints
-        getCategories: builder.query<{ categories: ICategoryItem[] }, void>({
-            query: () => '/admin/categories',
+        // Categories Endpoints (Admin & Public)
+        getPublicCategories: builder.query<{ categories: ICategoryItem[] }, ICategoryQueryParams | void>({
+            query: (params) => ({
+                url: '/categories',
+                method: 'GET',
+                params: params || {},
+            }),
             providesTags: ['Category'],
         }),
-        createCategory: builder.mutation<{ category: ICategoryItem }, { name: string; description?: string }>({
+
+        getCategories: builder.query<{ categories: ICategoryItem[] }, ICategoryQueryParams | void>({
+            query: (params) => ({
+                url: '/admin/categories',
+                method: 'GET',
+                params: params || {},
+            }),
+            providesTags: ['Category'],
+        }),
+
+        createCategory: builder.mutation<
+            { category: ICategoryItem },
+            { name: string; description?: string; productType: ProductType }
+        >({
             query: (body) => ({
                 url: '/admin/categories',
                 method: 'POST',
@@ -126,14 +147,18 @@ export const productApiSlice = apiSlice.injectEndpoints({
             }),
             invalidatesTags: ['Category'],
         }),
-        updateCategory: builder.mutation<{ category: ICategoryItem }, { id: string; name: string; description?: string }>({
-            query: ({ id, ...body }) => ({
-                url: `/admin/categories/${id}`,
-                method: 'PUT',
-                body,
+
+        updateCategory: builder.mutation<
+            { category: ICategoryItem },
+            { id: string; name?: string; description?: string; productType?: ProductType }>({
+                query: ({ id, ...body }) => ({
+                    url: `/admin/categories/${id}`,
+                    method: 'PUT',
+                    body,
+                }),
+                invalidatesTags: ['Category'],
             }),
-            invalidatesTags: ['Category'],
-        }),
+
         toggleCategoryStatus: builder.mutation<{ category: ICategoryItem }, string>({
             query: (id) => ({
                 url: `/admin/categories/${id}/toggle-status`,
@@ -147,6 +172,7 @@ export const productApiSlice = apiSlice.injectEndpoints({
             query: () => '/admin/brands',
             providesTags: ['Brand'],
         }),
+
         createBrand: builder.mutation<{ brand: IBrandItem }, { name: string; description?: string }>({
             query: (body) => ({
                 url: '/admin/brands',
@@ -155,6 +181,7 @@ export const productApiSlice = apiSlice.injectEndpoints({
             }),
             invalidatesTags: ['Brand'],
         }),
+
         updateBrand: builder.mutation<{ brand: IBrandItem }, { id: string; name: string; description?: string }>({
             query: ({ id, ...body }) => ({
                 url: `/admin/brands/${id}`,
@@ -163,6 +190,7 @@ export const productApiSlice = apiSlice.injectEndpoints({
             }),
             invalidatesTags: ['Brand'],
         }),
+
         toggleBrandStatus: builder.mutation<{ brand: IBrandItem }, string>({
             query: (id) => ({
                 url: `/admin/brands/${id}/toggle-status`,
@@ -181,6 +209,7 @@ export const {
     useCreateProductMutation,
     useUpdateProductMutation,
     useDeleteProductMutation,
+    useGetPublicCategoriesQuery,
     useGetCategoriesQuery,
     useCreateCategoryMutation,
     useUpdateCategoryMutation,

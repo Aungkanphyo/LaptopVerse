@@ -1,3 +1,10 @@
+export type ProductType = 'laptop' | 'accessory';
+
+export interface IProductSpec {
+    label: string;
+    value: string;
+}
+
 export interface IBrandItem {
     _id: string;
     name: string;
@@ -10,10 +17,16 @@ export interface IBrandItem {
 export interface ICategoryItem {
     _id: string;
     name: string;
+    slug?: string;
     description?: string;
+    productType?: ProductType;
     isActive: boolean;
     createdAt?: string;
     updatedAt?: string;
+}
+
+export interface ICategoryQueryParams {
+    productType?: ProductType;
 }
 
 export interface IProductImage {
@@ -41,13 +54,20 @@ export interface IProduct {
     name: string;
     description: string;
     price: number;
-    category: string | { _id: string; name: string } | null;
+    productType?: ProductType;
+    category: string | { _id: string; name: string; productType?: ProductType } | null;
     brand: string | { _id: string; name: string } | null;
     stock: number;
-    processor: string;
-    ram: string;
-    storage: string;
-    screenSize: number;
+
+    // Laptop-specific specs (optional for accessories)
+    processor?: string;
+    ram?: string;
+    storage?: string;
+    screenSize?: number;
+
+    // Flexible specs (primarily for accessories)
+    specs?: IProductSpec[];
+
     ratings: number;
     numOfReviews: number;
     images: IProductImage[];
@@ -55,6 +75,14 @@ export interface IProduct {
     user: string; // Creator ID
     createdAt: string;
     updatedAt: string;
+}
+
+export interface IProductStats {
+    totalProducts: number;
+    inStock: number;
+    outOfStock: number;
+    laptopCount: number;
+    accessoryCount: number;
 }
 
 export interface IProductResponse {

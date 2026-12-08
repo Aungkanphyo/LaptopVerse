@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 
 interface ButtonProps extends React.ComponentProps<"button"> {
   asChild?: boolean
-  variant?: "default" | "secondary" | "outline" | "ghost"
+  variant?: "default" | "secondary" | "outline" | "ghost" | "link"
   size?: "default" | "sm" | "lg" | "icon"
 }
 
@@ -23,7 +23,8 @@ function Button({
     default: "bg-blue-600 text-white hover:bg-blue-500 shadow-[0_0_15px_rgba(37,99,235,0.3)]",
     secondary: "bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-700",
     outline: "border border-slate-700 text-slate-300 hover:bg-slate-800/60",
-    ghost: "text-slate-300 hover:bg-slate-800/50 hover:text-white"
+    ghost: "text-slate-300 hover:bg-slate-800/50 hover:text-white",
+    link: "text-indigo-400 underline-offset-4 hover:underline"
   }
 
   const sizes = {

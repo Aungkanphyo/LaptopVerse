@@ -1,7 +1,7 @@
-import { NextFunction, Request, Response } from "express";
-import { asyncHandler } from "../utils/asyncHandler";
-import Category from "../models/category.model";
-import { AppError } from "../utils/error.utils";
+import { NextFunction, Request, Response } from 'express';
+import { asyncHandler } from '../utils/asyncHandler';
+import { AppError } from '../utils/error.utils';
+import * as categoryService from '../services/category.service';
 
 /**
  * @desc    Create new category
@@ -9,52 +9,49 @@ import { AppError } from "../utils/error.utils";
  * @access  Private (Admin)
  */
 export const createCategory = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { name, description } = req.body;
-
-    const existingCategory = await Category.findOne({ name });
-    if(existingCategory) {
-        return next(new AppError('Category with this name already exists', 400));
+    if (!req.userId) {
+        return next(new AppError('Creator ID missing.', 500));
     }
 
-    const category = await Category.create({
-        name,
-        description,
-        user: req.userId
-    });
+    const category = await categoryService.createCategory(req.body, req.userId.toString());
 
     res.status(201).json({
         success: true,
         message: 'Category created successfully',
-        category
+        category,
     });
 });
 
 /**
- * @desc    Get all active categories
+ * @desc    Get all active categories (Optional query: ?productType=laptop|accessory)
  * @route   GET /api/v1/categories
  * @access  Public
  */
 export const getCategories = asyncHandler(async (req: Request, res: Response) => {
-    const categories = await Category.find({ isActive: true })
-        .select('name slug description')
-        .sort({ name: 1 }) // Sort alphabetically
-        .lean(); // Lean() is used for performance
+    const productType = req.query.productType as string | undefined;
+    const categories = await categoryService.getActiveCategories(productType);
 
     res.status(200).json({
         success: true,
         count: categories.length,
-        categories
+        categories,
     });
 });
 
 /**
- * @desc    Get all categories for Admin (Includes inactive)
+ * @desc    Get all categories for Admin (Includes inactive, optional ?productType=...)
  * @route   GET /api/v1/admin/categories
  * @access  Private (Admin)
  */
 export const getAllCategoriesAdmin = asyncHandler(async (req: Request, res: Response) => {
-    const categories = await Category.find().sort({ createdAt: -1 });
-    res.status(200).json({ success: true, count: categories.length, categories });
+    const productType = req.query.productType as string | undefined;
+    const categories = await categoryService.getAllCategoriesAdmin(productType);
+
+    res.status(200).json({
+        success: true,
+        count: categories.length,
+        categories,
+    });
 });
 
 /**
@@ -62,18 +59,14 @@ export const getAllCategoriesAdmin = asyncHandler(async (req: Request, res: Resp
  * @route   PUT /api/v1/admin/categories/:id
  * @access  Private (Admin)
  */
-export const updateCategory = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { name, description } = req.body;
-    let category = await Category.findById(req.params.id);
+export const updateCategory = asyncHandler(async (req: Request, res: Response) => {
+    const category = await categoryService.updateCategory(req.params.id, req.body);
 
-    if (!category) return next(new AppError('Category not found', 404));
-
-    category.name = name || category.name;
-    if (description !== undefined) category.description = description;
-
-    await category.save();
-
-    res.status(200).json({ success: true, message: 'Category updated successfully', category });
+    res.status(200).json({
+        success: true,
+        message: 'Category updated successfully',
+        category,
+    });
 });
 
 /**
@@ -81,16 +74,12 @@ export const updateCategory = asyncHandler(async (req: Request, res: Response, n
  * @route   PATCH /api/v1/admin/categories/:id/toggle-status
  * @access  Private (Admin)
  */
-export const toggleCategoryStatus = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const category = await Category.findById(req.params.id);
-    if (!category) return next(new AppError('Category not found', 404));
-
-    category.isActive = !category.isActive;
-    await category.save();
+export const toggleCategoryStatus = asyncHandler(async (req: Request, res: Response) => {
+    const category = await categoryService.toggleCategoryStatus(req.params.id);
 
     res.status(200).json({
         success: true,
         message: `Category ${category.isActive ? 'activated' : 'deactivated'} successfully`,
-        category
+        category,
     });
 });

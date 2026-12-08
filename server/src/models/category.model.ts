@@ -1,10 +1,12 @@
 import mongoose, { Document, Model, Schema } from "mongoose";
 import slugify from "slugify";
+import { ProductType } from "./product.model";
 
 export interface ICategoryDocument extends Document {
     name: string;
     slug: string; // eg, "gaming-laptops" (for SEO)
     description?: string;
+    productType: ProductType;
     isActive: boolean; // To temporarily hide a category, use
     user: mongoose.Types.ObjectId;
     createdAt: Date;
@@ -27,6 +29,12 @@ const categorySchema = new Schema<ICategoryDocument>({
     description: {
         type: String,
         maxLength: [200, 'Description cannot exceed 200 characters']
+    },
+    productType: {
+        type: String,
+        enum: ['laptop', 'accessory'],
+        default: 'laptop',
+        index: true
     },
     isActive: {
         type: Boolean,

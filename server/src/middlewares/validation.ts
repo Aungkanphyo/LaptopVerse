@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from "express";
-import { AnyZodObject, ZodError, ZodTypeAny, z } from "zod";
+import { ZodError, ZodTypeAny, z } from "zod";
 
 export enum ValidationSource {
     BODY = 'body',
@@ -13,13 +13,13 @@ export enum ValidationSource {
  * --------------------------------------------------------------------------
  */
 export const validate = (
-    schema: ZodTypeAny, 
+    schema: ZodTypeAny,
     source: ValidationSource = ValidationSource.BODY
 ) => (req: Request, res: Response, next: NextFunction) => {
-    
+
     let dataToValidate: any;
 
-    switch(source) {
+    switch (source) {
         case ValidationSource.BODY:
             dataToValidate = req.body;
             break;
@@ -51,18 +51,17 @@ export const validate = (
         }
         next();
     } catch (error) {
-        if(error instanceof ZodError) {
-            // Error တွေကို Frontend က နားလည်လွယ်တဲ့ format ပြောင်းပေးခြင်း
+        if (error instanceof ZodError) {
+            // Converting errors into a format that is easy for the frontend to understand
             const errors = error.errors.map((err) => ({
-                // err.path က Array ဖြစ်သောကြောင့် join ဖြင့် string ပြန်ပေါင်း
                 field: err.path.join('.'),
                 message: err.message,
             }));
 
             // 400 Bad Request with validation details
-            res.status(400).json({ 
-                message: 'Validation Error', 
-                errors 
+            res.status(400).json({
+                message: 'Validation Error',
+                errors
             });
             return;
         }
@@ -79,36 +78,36 @@ export const validate = (
 // Register Schema
 export const registerSchema = z.object({
     fullName: z
-    .string({ required_error: "Full name is required" })
-    .min(2, "Full name must be at least 2 characters")
-    .trim(),
+        .string({ required_error: "Full name is required" })
+        .min(2, "Full name must be at least 2 characters")
+        .trim(),
 
     email: z
-    .string({ required_error: "Email is required" })
-    .email("Invalid email format")
-    .trim()
-    .toLowerCase(),
+        .string({ required_error: "Email is required" })
+        .email("Invalid email format")
+        .trim()
+        .toLowerCase(),
 
     password: z
-    .string({ required_error: "Password is required" })
-    .min(8, "Password must be at least 8 characters")
-    .regex(/[A-Z]/, "Password requires at least one uppercase letter")
-    .regex(/[a-z]/, "Password requires at least one lowercase letter")
-    .regex(/[0-9]/, "Password requires at least one number")
-    .regex(/[^a-zA-Z0-9]/, "Password requires at least one symbol")
+        .string({ required_error: "Password is required" })
+        .min(8, "Password must be at least 8 characters")
+        .regex(/[A-Z]/, "Password requires at least one uppercase letter")
+        .regex(/[a-z]/, "Password requires at least one lowercase letter")
+        .regex(/[0-9]/, "Password requires at least one number")
+        .regex(/[^a-zA-Z0-9]/, "Password requires at least one symbol")
 });
 
 // Login Schema
 export const loginSchema = z.object({
     email: z
-    .string({ required_error: "Email is required" })
-    .email("Invalid email address")
-    .trim()
-    .toLowerCase(),
+        .string({ required_error: "Email is required" })
+        .email("Invalid email address")
+        .trim()
+        .toLowerCase(),
 
     password: z
-    .string({ required_error: "Password is required" })
-    .min(1, "Password is required"),
+        .string({ required_error: "Password is required" })
+        .min(1, "Password is required"),
     // Not checking the password length during login is a security best practice (to prevent user enumeration).
     // However, you must check that the field is required.
 });
@@ -159,4 +158,159 @@ export const manualPaymentSettingsSchema = z.object({
             })
         )
         .max(50, "Too many accounts"),
+});
+
+// Product Schemas (Laptop & Accessory)
+const productTypeEnum = z.enum(['laptop', 'accessory']);
+
+const specItemZodSchema = z.object({
+    label: z.string().trim().min(1, "Specification label is required").max(60),
+    value: z.string().trim().min(1, "Specification value is required").max(150),
+});
+
+const parseOptionalNumber = (value: unknown) => {
+    if (value === undefined || value === null || value === '') return undefined;
+    const num = Number(value);
+    return Number.isNaN(num) ? value : num;
+}
+
+const parseSpecsJson = (value: unknown) => {
+    if (value === undefined || value === null || value === '') return undefined;
+    if (typeof value === 'string') {
+        try {
+            return JSON.parse(value);
+        } catch {
+            return value;
+        }
+    }
+    return value;
+}
+
+const parseStringArray = (value: unknown) => {
+    if (value === undefined || value === null || value === '') return undefined;
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'string') {
+        try {
+            const parsed = JSON.parse(value);
+            return Array.isArray(parsed) ? parsed : [value];
+        } catch {
+            return [value];
+        }
+    }
+    return value;
+}
+
+export const createProductSchema = z
+    .object({
+        name: z
+            .string({ required_error: 'Product name is required' })
+            .trim()
+            .min(2, 'Product name must be at least 2 characters')
+            .max(100, 'Product name cannot exceed 100 characters'),
+        description: z
+            .string({ required_error: 'Description is required' })
+            .trim()
+            .min(1, 'Description is required'),
+        price: z.coerce
+            .number({ invalid_type_error: 'Price must be a valid number' })
+            .min(0, 'Price cannot be negative'),
+        stock: z.coerce
+            .number({ invalid_type_error: 'Stock must be a valid integer' })
+            .int('Stock must be an integer')
+            .min(0, 'Stock cannot be negative'),
+        productType: productTypeEnum.default('laptop'),
+        category: z.string({ required_error: 'Category is required' }).min(1, 'Category is required'),
+        brand: z.string({ required_error: 'Brand is required' }).min(1, 'Brand is required'),
+
+        // Laptop fields (validated conditionally below)
+        processor: z.string().trim().optional(),
+        ram: z.string().trim().optional(),
+        storage: z.string().trim().optional(),
+        screenSize: z.preprocess(
+            parseOptionalNumber,
+            z.number({ invalid_type_error: 'Screen size must be a valid number' }).positive().optional()
+        ),
+
+        // Accessory / extra specs
+        specs: z
+            .preprocess(parseSpecsJson, z.array(specItemZodSchema).max(30).optional())
+            .transform((val) => val ?? []),
+    })
+    .superRefine((data, context) => {
+        if (data.productType === 'laptop') {
+            if (!data.processor) {
+                context.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ['processor'],
+                    message: 'Processor is required for laptops',
+                });
+            }
+            if (!data.ram) {
+                context.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ['ram'],
+                    message: 'RAM is required for laptops',
+                });
+            }
+            if (!data.storage) {
+                context.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ['storage'],
+                    message: 'Storage is required for laptops',
+                });
+            }
+            if (data.screenSize === undefined) {
+                context.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ['screenSize'],
+                    message: 'Screen size is required for laptops',
+                });
+            }
+        }
+    });
+
+export const updateProductSchema = z.object({
+    name: z.string().trim().min(2).max(100).optional(),
+    description: z.string().trim().min(1).optional(),
+    price: z.preprocess(parseOptionalNumber, z.number().min(0).optional()),
+    stock: z.preprocess(parseOptionalNumber, z.number().int().min(0).optional()),
+    productType: productTypeEnum.optional(),
+    category: z.string().min(1).optional(),
+    brand: z.string().min(1).optional(),
+    processor: z.string().trim().optional(),
+    ram: z.string().trim().optional(),
+    storage: z.string().trim().optional(),
+    screenSize: z.preprocess(parseOptionalNumber, z.number().positive().optional()),
+    specs: z.preprocess(parseSpecsJson, z.array(specItemZodSchema).max(30).optional()),
+    imagesToDelete: z.preprocess(parseStringArray, z.array(z.string()).optional()),
+});
+
+// Category Schemas
+export const createCategorySchema = z.object({
+    name: z
+        .string({ required_error: 'Category name is required' })
+        .trim()
+        .min(2, 'Category name must be at least 2 characters')
+        .max(50, 'Category name cannot exceed 50 characters'),
+    description: z
+        .string()
+        .trim()
+        .max(200, 'Description cannot exceed 200 characters')
+        .optional(),
+    productType: productTypeEnum.default('laptop'),
+});
+
+export const updateCategorySchema = z.object({
+    name: z
+        .string()
+        .trim()
+        .min(2, 'Category name must be at least 2 characters')
+        .max(50, 'Category name cannot exceed 50 characters')
+        .optional(),
+    description: z
+        .string()
+        .trim()
+        .max(200, 'Description cannot exceed 200 characters')
+        .optional(),
+    productType: productTypeEnum.optional(),
 });

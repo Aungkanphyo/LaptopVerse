@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 const EditProduct = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    
+
     const { data, isLoading: isFetching } = useGetSingleProductQuery(id!);
     const [updateProduct, { isLoading: isUpdating }] = useUpdateProductMutation();
 
@@ -18,8 +18,11 @@ const EditProduct = () => {
             toast.success('Product updated successfully');
             navigate('/admin/products');
         } catch (error: unknown) {
-            const err = error as { data?: { message?: string } };
-            toast.error(err?.data?.message || 'Failed to update product');
+            const err = error as {
+                data?: { message?: string; errors?: Array<{ field: string; message: string }> };
+            };
+            const detailMsg = err?.data?.errors?.[0]?.message;
+            toast.error(detailMsg || err?.data?.message || 'Failed to update product');
         }
     };
 
@@ -45,8 +48,8 @@ const EditProduct = () => {
     return (
         <div className="max-w-5xl mx-auto space-y-8 p-6 text-slate-100">
             <div className="flex flex-col gap-4">
-                <Button 
-                    variant="ghost" 
+                <Button
+                    variant="ghost"
                     className="w-fit -ml-2 text-slate-400 hover:text-white hover:bg-slate-800/60 rounded-xl"
                     onClick={() => navigate('/admin/products')}
                 >
@@ -55,15 +58,17 @@ const EditProduct = () => {
                 </Button>
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight text-white">Edit Product</h1>
-                    <p className="text-slate-400 mt-1 text-sm">Update the details for "{data.product.name}"</p>
+                    <p className="text-slate-400 mt-1 text-sm">
+                        Update the details for &quot;{data.product.name}&quot;
+                    </p>
                 </div>
             </div>
 
-            <ProductForm 
-                key={data.product._id} 
-                initialData={data.product} 
-                onSubmit={handleSubmit} 
-                isLoading={isUpdating} 
+            <ProductForm
+                key={data.product._id}
+                initialData={data.product}
+                onSubmit={handleSubmit}
+                isLoading={isUpdating}
             />
         </div>
     );
