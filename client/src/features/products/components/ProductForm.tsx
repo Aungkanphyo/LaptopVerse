@@ -113,7 +113,7 @@ const ProductForm: React.FC<ProductFormProps> = ({ initialData, onSubmit, isLoad
 
     return (
         <>
-            <form onSubmit={handleSubmit(onFormSubmit)} className="space-y-8">
+            <form onSubmit={handleSubmit(onFormSubmit)} noValidate className="space-y-8">
                 <ProductTypeSelector
                     productType={productType}
                     onChange={handleProductTypeSwitch}

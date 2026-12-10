@@ -102,6 +102,7 @@ export interface ISingleProductResponse {
 
 export interface IProductQueryParams {
     keyword?: string;
+    productType?: ProductType;
     category?: string;
     brand?: string;
     page?: number;

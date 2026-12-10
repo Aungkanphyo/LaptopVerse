@@ -154,9 +154,18 @@ export const ProductBasicInfoSection: React.FC<ProductBasicInfoSectionProps> = (
                     <Input
                         id="stock"
                         type="number"
+                        step="1"
+                        inputMode="numeric"
                         {...register('stock', {
                             required: 'Stock is required',
                             min: { value: 0, message: 'Stock cannot be negative' },
+                            validate: (value) => {
+                                const raw = String(value).trim();
+                                if (raw.includes('.') || !Number.isInteger(Number(raw))) {
+                                    return 'Stock must be a whole number';
+                                }
+                                return true;
+                            },
                         })}
                         className="rounded-xl border-slate-700 bg-slate-800/60 text-white placeholder:text-slate-500 focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:border-blue-500"
                     />
