@@ -13,6 +13,15 @@ export interface AuthenticatedSocket extends Socket {
     };
 }
 
+export interface StockUpdateItem {
+    productId: string;
+    newStock: number;
+}
+
+export interface StockUpdatePayload {
+    products: StockUpdateItem[];
+}
+
 interface SendMessagePayload {
     conversationId: string;
     text: string;

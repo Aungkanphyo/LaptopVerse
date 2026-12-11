@@ -10,6 +10,9 @@ interface QueryString {
     [key: string]: any, // other fields (price[gte], category, etc.)
 }
 
+const escapeRegex = (value: string): string =>
+    value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 export class APIFeatures {
     query: Query<any[], any>; // Mongoose Query (e.g., Product.find())
     queryString: QueryString; // Express Request Query (e.g., req.query)
@@ -19,16 +22,16 @@ export class APIFeatures {
         this.queryString = queryString;
     }
 
-    /**
-     * Search functionality (Dynamic Fields Support)
-     */
+    // Search functionality (Dynamic Fields Support)
     async search(searchFields: string[] = ['name', 'description']) {
-        if (this.queryString.keyword) {
-            const keyword = this.queryString.keyword;
-            const keywordRegex = new RegExp(keyword, 'i');
+        const rawKeyword = this.queryString.keyword?.trim();
+        if (rawKeyword) {
+            const safeKeyword = escapeRegex(rawKeyword);
+            const keywordRegex = new RegExp(safeKeyword, 'i');
+
             const [matchingBrands, matchingCategories] = await Promise.all([
                 Brand.find({ name: keywordRegex }).select('_id'),
-                Category.find({ name: keywordRegex }).select('_id')
+                Category.find({ name: keywordRegex }).select('_id'),
             ]);
 
             const brandIds = matchingBrands.map((b) => b._id);
@@ -36,7 +39,7 @@ export class APIFeatures {
 
             const searchConditions: any[] = searchFields.map((field) => ({
                 [field]: {
-                    $regex: keyword,
+                    $regex: safeKeyword,
                     $options: 'i',
                 },
             }));
@@ -49,9 +52,10 @@ export class APIFeatures {
                 searchConditions.push({ category: { $in: categoryIds } });
             }
 
-            this.query = this.query.find({ $or: searchConditions });
+            // Use .and() so search $or never merges/overwrites an existing $or (e.g. productType filter)
+            this.query = this.query.and([{ $or: searchConditions }]);
         }
-        
+
         return this;
     }
 
@@ -66,22 +70,21 @@ export class APIFeatures {
         for (const key in queryObj) {
             // Check if key looks like "field[operator]" (e.g., price[gte])
             const match = key.match(/^(\w+)\[(\w+)\]$/);
-            
+
             if (match) {
                 const field = match[1]; // price
                 const operator = match[2]; // gte
-                
+
                 if (!nestedQueryObj[field]) nestedQueryObj[field] = {};
                 nestedQueryObj[field][operator] = queryObj[key];
             } else {
-                // Normal field (e.g., category=business)
                 nestedQueryObj[key] = queryObj[key];
             }
         }
 
         let queryStr = JSON.stringify(nestedQueryObj);
         queryStr = queryStr.replace(/\b(gt|gte|lt|lte)\b/g, (match) => `$${match}`);
-        
+
         const parsedQueryObj = JSON.parse(queryStr);
 
         // Type Casting (String -> Number) for specific fields
@@ -93,7 +96,7 @@ export class APIFeatures {
                         parsedQueryObj[key][operator] = parseFloat(parsedQueryObj[key][operator]);
                     }
                 }
-            } 
+            }
             // Handle Exact Match (e.g., price: '1000')
             else if (['price', 'stock', 'screenSize'].includes(key) && typeof parsedQueryObj[key] === 'string') {
                 parsedQueryObj[key] = parseFloat(parsedQueryObj[key]);
@@ -102,17 +105,17 @@ export class APIFeatures {
         // Debug Log (To verify the fix)
         // console.log("✅ Final Filter Object:", JSON.stringify(parsedQueryObj, null, 2));
 
-        this.query = this.query.find(parsedQueryObj);
+        if (Object.keys(parsedQueryObj).length > 0) {
+            this.query = this.query.find(parsedQueryObj);
+        }
         return this;
     }
 
     sort() {
         if (this.queryString.sort) {
-            // eg: sort=price,createdAt (The comma must be changed to a space => "price createdAt")
             const sortBy = this.queryString.sort.split(',').join(' ');
             this.query = this.query.sort(sortBy);
         } else {
-            // Default sort: Newest first
             this.query = this.query.sort('-createdAt');
         }
         return this;
@@ -120,7 +123,7 @@ export class APIFeatures {
 
     paginate() {
         const page = Math.max(1, parseInt(String(this.queryString.page || '1'), 10) || 1); // Current Page
-        const limit = parseInt(this.queryString.limit || '10') * 1 || 10; // Items per page
+        const limit = parseInt(this.queryString.limit || '10', 10) * 1 || 10; // Items per page
         const skip = (page - 1) * limit; // Number of items to skip
         this.query = this.query.skip(skip).limit(limit);
         return this;

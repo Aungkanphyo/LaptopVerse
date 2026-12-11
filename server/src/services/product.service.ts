@@ -194,7 +194,9 @@ export const getAllProducts = async (rawQuery: Record<string, any>) => {
     const baseFilter: Record<string, any> = {};
 
     if (productType === 'laptop') {
-        baseFilter.$or = [{ productType: 'laptop' }, { productType: { $exists: false } }];
+        baseFilter.$and = [
+            { $or: [{ productType: 'laptop' }, { productType: { $exists: false } }] },
+        ];
     } else if (productType === 'accessory') {
         baseFilter.productType = 'accessory';
     }
