@@ -8,13 +8,27 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Sparkles, Send, Loader2, Bot, User } from 'lucide-react';
-import { useAskAiAdvisorMutation } from '../aiApiSlice';
+import {
+    useAskAiAdvisorMutation,
+    type AiRecommendedProduct,
+} from '../aiApiSlice';
+import { AiRecommendationCard } from './AiRecommendationCard';
 
 interface Message {
     id: string;
     sender: 'user' | 'ai';
     text: string;
+    recommendedProducts?: AiRecommendedProduct[];
 }
+
+const QUICK_PROMPTS = [
+    'Best laptop for coding & productivity',
+    'Recommend a wireless mouse and keyboard',
+    'Laptop + accessories bundle for work',
+];
+
+let messageCounter = 1;
+const createMessageId = () => `msg-${++messageCounter}`;
 
 export const AiAdvisorModal = () => {
     const [open, setOpen] = useState(false);
@@ -23,13 +37,14 @@ export const AiAdvisorModal = () => {
         {
             id: '1',
             sender: 'ai',
-            text: 'Hello! I am your LaptopVerse AI Advisor. Describe what you need (e.g., "Gaming laptop under $1200 with 16GB RAM"), and I will match the best choice for you!',
+            text: 'Hello! I am your LaptopVerse AI Advisor. Ask me for laptops, accessories (mice, keyboards, hubs, bags), or a complete setup — e.g. "Gaming laptop under $1200" or "Wireless mouse for MacBook Air".',
         },
     ]);
 
     const [askAi, { isLoading }] = useAskAiAdvisorMutation();
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     };
@@ -42,35 +57,39 @@ export const AiAdvisorModal = () => {
 
     useEffect(() => {
         if (textareaRef.current) {
-            textareaRef.current.style.height = 'auto'; // Reset height
-            textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 140)}px`; // Max height 140px ထိပဲ ကျယ်မည်
+            textareaRef.current.style.height = 'auto';
+            textareaRef.current.style.height = `${Math.min(
+                textareaRef.current.scrollHeight,
+                140
+            )}px`;
         }
     }, [prompt]);
 
-    const handleSend = async () => {
-        if (!prompt.trim() || isLoading) return;
+    const sendPrompt = async (textToSend: string) => {
+        const trimmed = textToSend.trim();
+        if (!trimmed || isLoading) return;
 
-        const userMsgText = prompt.trim();
         const userMsg: Message = {
-            id: Date.now().toString(),
+            id: createMessageId(),
             sender: 'user',
-            text: userMsgText,
+            text: trimmed,
         };
 
         setMessages((prev) => [...prev, userMsg]);
         setPrompt('');
 
         try {
-            const res = await askAi({ prompt: userMsgText }).unwrap();
+            const res = await askAi({ prompt: trimmed }).unwrap();
             const aiMsg: Message = {
-                id: (Date.now() + 1).toString(),
+                id: createMessageId(),
                 sender: 'ai',
                 text: res.data.answer,
+                recommendedProducts: res.data.recommendedProducts || [],
             };
             setMessages((prev) => [...prev, aiMsg]);
         } catch {
             const errorMsg: Message = {
-                id: (Date.now() + 1).toString(),
+                id: createMessageId(),
                 sender: 'ai',
                 text: 'Sorry, I failed to process your request. Please try again.',
             };
@@ -78,8 +97,13 @@ export const AiAdvisorModal = () => {
         }
     };
 
+    const handleSend = () => {
+        void sendPrompt(prompt);
+    };
+
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
             handleSend();
         }
     };
@@ -87,7 +111,6 @@ export const AiAdvisorModal = () => {
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-                {/* Always visible: Icon-only on narrow/zoomed screens, full pill on lg+ */}
                 <button
                     type="button"
                     title="Ask AI Advisor"
@@ -110,7 +133,7 @@ export const AiAdvisorModal = () => {
                 </DialogHeader>
 
                 {/* Message Container */}
-                <div className="flex-1 min-h-48 max-h-90 overflow-y-auto space-y-4 py-4 pr-1 scrollbar-thin scrollbar-thumb-slate-700">
+                <div className="flex-1 min-h-48 max-h-96 overflow-y-auto space-y-4 py-4 pr-1 scrollbar-thin scrollbar-thumb-slate-700">
                     {messages.map((m) => (
                         <div
                             key={m.id}
@@ -123,13 +146,29 @@ export const AiAdvisorModal = () => {
                                 </div>
                             )}
 
-                            <div
-                                className={`p-3.5 rounded-2xl max-w-[82%] leading-relaxed whitespace-pre-line ${m.sender === 'user'
-                                        ? 'bg-blue-600 text-white rounded-tr-none'
-                                        : 'bg-slate-800/90 text-slate-200 border border-slate-700/60 rounded-tl-none'
-                                    }`}
-                            >
-                                {m.text}
+                            <div className="max-w-[82%] space-y-2.5">
+                                <div
+                                    className={`p-3.5 rounded-2xl leading-relaxed whitespace-pre-line ${m.sender === 'user'
+                                            ? 'bg-blue-600 text-white rounded-tr-none'
+                                            : 'bg-slate-800/90 text-slate-200 border border-slate-700/60 rounded-tl-none'
+                                        }`}
+                                >
+                                    {m.text}
+                                </div>
+
+                                {m.sender === 'ai' &&
+                                    m.recommendedProducts &&
+                                    m.recommendedProducts.length > 0 && (
+                                        <div className="space-y-2">
+                                            {m.recommendedProducts.map((product) => (
+                                                <AiRecommendationCard
+                                                    key={product._id}
+                                                    product={product}
+                                                    onSelect={() => setOpen(false)}
+                                                />
+                                            ))}
+                                        </div>
+                                    )}
                             </div>
 
                             {m.sender === 'user' && (
@@ -140,6 +179,21 @@ export const AiAdvisorModal = () => {
                         </div>
                     ))}
 
+                    {messages.length === 1 && !isLoading && (
+                        <div className="pl-11 flex flex-wrap gap-2 pt-1">
+                            {QUICK_PROMPTS.map((suggestion) => (
+                                <button
+                                    key={suggestion}
+                                    type="button"
+                                    onClick={() => void sendPrompt(suggestion)}
+                                    className="px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800/80 hover:bg-indigo-600/20 text-slate-300 hover:text-indigo-200 border border-slate-700 hover:border-indigo-500/50 transition-colors cursor-pointer text-left"
+                                >
+                                    {suggestion}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
                     {isLoading && (
                         <div className="flex gap-3 text-sm justify-start">
                             <div className="size-8 rounded-full bg-indigo-600/30 border border-indigo-500/40 flex items-center justify-center shrink-0">
@@ -147,7 +201,7 @@ export const AiAdvisorModal = () => {
                             </div>
                             <div className="p-3.5 rounded-2xl bg-slate-800/90 text-slate-400 border border-slate-700/60 rounded-tl-none flex items-center gap-2">
                                 <Loader2 className="size-4 animate-spin text-indigo-400" />
-                                <span>Finding the best laptops for you...</span>
+                                <span>Finding the best laptops &amp; accessories for you...</span>
                             </div>
                         </div>
                     )}
@@ -161,16 +215,20 @@ export const AiAdvisorModal = () => {
                         value={prompt}
                         onChange={(e) => setPrompt(e.target.value)}
                         onKeyDown={handleKeyDown}
-                        placeholder="Ask LaptopVerse AI Advisor..."
+                        placeholder="Ask about laptops, mice, keyboards, or setups..."
                         rows={1}
                         className="flex-1 bg-slate-900/80 border border-slate-700 rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-sm sm:text-base p-3 resize-none overflow-y-auto max-h-35 min-h-12 scrollbar-thin scrollbar-thumb-slate-700"
                     />
                     <Button
                         onClick={handleSend}
                         disabled={isLoading || !prompt.trim()}
-                        className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 sm:px-5 h-12 shrink-0 rounded-xl"
+                        className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 sm:px-5 h-12 shrink-0 rounded-xl cursor-pointer"
                     >
-                        {isLoading ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+                        {isLoading ? (
+                            <Loader2 className="size-5 animate-spin" />
+                        ) : (
+                            <Send className="size-5" />
+                        )}
                     </Button>
                 </div>
             </DialogContent>
