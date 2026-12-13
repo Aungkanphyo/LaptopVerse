@@ -5,12 +5,21 @@ interface CompareState {
     compareItems: IProduct[];
 }
 
-const itemsFromStorage: IProduct[] = localStorage.getItem('compareItems')
-    ? JSON.parse(localStorage.getItem('compareItems')!)
-    : [];
+const getInitialCompareItems = (): IProduct[] => {
+    try {
+        const raw = localStorage.getItem('compareItems');
+        if (!raw) return [];
+        const parsed = JSON.parse(raw) as IProduct[];
+        return Array.isArray(parsed)
+            ? parsed.filter((item) => (item.productType || 'laptop') === 'laptop')
+            : [];
+    } catch {
+        return [];
+    }
+};
 
 const initialState: CompareState = {
-    compareItems: itemsFromStorage,
+    compareItems: getInitialCompareItems(),
 };
 
 const compareSlice = createSlice({
@@ -18,6 +27,8 @@ const compareSlice = createSlice({
     initialState,
     reducers: {
         addToCompare: (state, action: PayloadAction<IProduct>) => {
+            if ((action.payload.productType || 'laptop') !== 'laptop') return;
+
             const exists = state.compareItems.some((item) => item._id === action.payload._id);
             if (!exists && state.compareItems.length < 2) {
                 state.compareItems.push(action.payload);

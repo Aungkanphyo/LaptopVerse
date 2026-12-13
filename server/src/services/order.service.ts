@@ -6,7 +6,7 @@ import { withTransaction } from "../utils/transaction.util";
 import User from "../models/user.model";
 import sendEmail from "../utils/sendEmail";
 import { getPaymentApprovedTemplate, getPaymentRejectedTemplate } from "../utils/emailTemplates";
-import { getIO, StockUpdatePayload } from "../config/socket.config";
+import { getIO, type StockUpdatePayload } from "../config/socket.config";
 import { logger } from "../utils/logger";
 import Counter from "../models/counter.model";
 
@@ -75,6 +75,7 @@ const ALLOWED_STATUSES: OrderStatus[] = ['Processing', 'Shipped', 'Delivered', '
 export const createOrderService = async (orderData: ICreateOrderInput, userId?: string): Promise<IOrder> => {
     const updatedStockPayload: StockUpdatePayload['products'] = [];
     const order = await withTransaction(async (session) => {
+        updatedStockPayload.length = 0;
         const { orderItems, shippingInfo, paymentInfo } = orderData;
         const productIds = orderItems.map((item) => item.product);
 

@@ -1,14 +1,21 @@
 import mongoose, { Document, Model, Schema } from "mongoose";
 
+export type ProductType = 'laptop' | 'accessory';
+
+export interface ISpecItem {
+    label: string; // e.g., "Connectivity", "DPI", "Wattage"
+    value: string; // e.g., "Bluetooth 5.0 / 2.4GHz", "8000 DPI", "65W GaN"
+}
+
 interface IReview {
     _id?: mongoose.Types.ObjectId;
-    user: mongoose.Types.ObjectId; // Review ပေးတဲ့ User ID
+    user: mongoose.Types.ObjectId; // Review user ID
     name: string;
     rating: number; // 1 to 5
     comment: string;
 }
 
-interface IImage {
+export interface IImage {
     public_id: string; // Cloudinary ID
     url: string; // Image url
 }
@@ -19,13 +26,19 @@ export interface IProductDocument extends Document {
     description: string;
     price: number;
     images: IImage[];
+    productType: ProductType;
     category: mongoose.Types.ObjectId;
     brand: mongoose.Types.ObjectId;
     stock: number;
-    processor: string; // e.g., Intel Core i7, AMD Ryzen 7
-    ram: string;       // e.g., 16GB DDR4
-    storage: string;   // e.g., 512GB SSD
-    screenSize: number; // e.g., 15.6 (inches)
+
+    // Laptop-specific specs (required when productType === 'laptop')
+    processor?: string; // e.g., Intel Core i7, AMD Ryzen 7
+    ram?: string;       // e.g., 16GB DDR4
+    storage?: string;   // e.g., 512GB SSD
+    screenSize?: number; // e.g., 15.6 (inches)
+
+    // Flexible key-value specs (primarily for accessories, optional for laptops)
+    specs: ISpecItem[];
 
     // User reviews
     reviews: IReview[];
@@ -33,7 +46,7 @@ export interface IProductDocument extends Document {
     numOfReviews: number; // Total number of reviews
 
     // Admin/Creator Info
-    user: mongoose.Types.ObjectId; // Product ကို ဖန်တီးခဲ့သော Admin/User ID
+    user: mongoose.Types.ObjectId; // Product create Admin/User ID
 
     // Timestamps
     createdAt: Date;
@@ -41,28 +54,50 @@ export interface IProductDocument extends Document {
 }
 
 const reviewSchema: Schema<IReview> = new Schema({
-        user: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: 'User',
-            required: true,
-        },
-        name: {
+    user: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        required: true,
+    },
+    name: {
+        type: String,
+        required: true,
+    },
+    rating: {
+        type: Number,
+        required: true,
+        min: 1,
+        max: 5,
+    },
+    comment: {
+        type: String,
+        required: true,
+    },
+}, {
+    timestamps: true,
+});
+
+const specItemSchema: Schema<ISpecItem> = new Schema(
+    {
+        label: {
             type: String,
-            required: true,
+            required: [true, 'Specification label is required'],
+            trim: true,
+            maxLength: [60, 'Specification label cannot exceed 60 characters'],
         },
-        rating: {
-            type: Number,
-            required: true,
-            min: 1,
-            max: 5,
-        },
-        comment: {
+        value: {
             type: String,
-            required: true,
+            required: [true, 'Specification value is required'],
+            trim: true,
+            maxLength: [150, 'Specification value cannot exceed 150 characters'],
         },
-    }, {
-        timestamps: true,
-    });
+    },
+    { _id: false }
+);
+
+const isLaptop = function (this: IProductDocument): boolean {
+    return this.productType === 'laptop';
+};
 
 const productSchema = new mongoose.Schema<IProductDocument>({
     name: {
@@ -78,20 +113,20 @@ const productSchema = new mongoose.Schema<IProductDocument>({
     price: {
         type: Number,
         required: [true, 'Please enter product price'],
-        maxLength: [8, 'Product price cannot exceed 8 digits'],
+        maxLength: [0, 'Product price cannot exceed 8 digits'],
     },
     images: [
         {
-            public_id: {
-                type: String,
-                required: true,
-            },
-            url: {
-                type: String,
-                required: true,
-            },
+            public_id: { type: String, required: true },
+            url: { type: String, required: true },
         }
     ],
+    productType: {
+        type: String,
+        enum: ['laptop', 'accessory'],
+        default: 'laptop',
+        index: true,
+    },
     category: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Category',
@@ -105,14 +140,37 @@ const productSchema = new mongoose.Schema<IProductDocument>({
     stock: {
         type: Number,
         required: [true, 'Please enter product stock quantity'],
-        maxLength: [5, 'Stock cannot exceed 5 digits'],
+        maxLength: [0, 'Stock cannot be negative'],
         default: 0,
     },
-    // Specs
-    processor: { type: String, required: true },
-    ram: { type: String, required: true },
-    storage: { type: String, required: true },
-    screenSize: { type: Number, required: true },
+
+    // Laptop Specs (conditionally required)
+    processor: {
+        type: String,
+        trim: true,
+        required: [isLaptop, 'Please enter processor specification'],
+    },
+    ram: {
+        type: String,
+        trim: true,
+        required: [isLaptop, 'Please enter RAM specification'],
+    },
+    storage: {
+        type: String,
+        trim: true,
+        required: [isLaptop, 'Please enter storage specification'],
+    },
+    screenSize: {
+        type: Number,
+        min: [1, 'Screen size must be greater than 0'],
+        required: [isLaptop, 'Please enter screen size'],
+    },
+
+    // Dynamic Key-Value Specs
+    specs: {
+        type: [specItemSchema],
+        default: [],
+    },
 
     // Review
     reviews: [reviewSchema],
@@ -125,7 +183,7 @@ const productSchema = new mongoose.Schema<IProductDocument>({
         default: 0,
     },
 
-    // Creator(Admin)
+    // Creator(Admin/Manager)
     user: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',

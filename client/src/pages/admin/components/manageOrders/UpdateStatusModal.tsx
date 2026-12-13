@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Loader2, Truck, CheckCircle2, XCircle, Package } from "lucide-react";
-import type { IAdminOrder, OrderStatus } from "@/features/orders/orderApiSlice";
+import type { IAdminOrder, OrderStatus } from "@/types/order.types";
 
 interface UpdateStatusModalProps {
     order: IAdminOrder;

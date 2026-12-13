@@ -1,6 +1,21 @@
-import { ShieldCheck, Truck, RotateCcw, Bot } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { ShieldCheck, Truck, RotateCcw, Bot, Laptop, Headphones } from 'lucide-react';
+import type { ProductType } from '@/types/product.types';
 
 const HeroSection = () => {
+    const [, setSearchParams] = useSearchParams();
+
+    const handleBrowseType = (type: ProductType) => {
+        setSearchParams((prev) => {
+            prev.set('productType', type);
+            prev.delete('category');
+            prev.set('page', '1');
+            return prev;
+        });
+
+        document.getElementById('explore')?.scrollIntoView({ behavior: 'smooth' });
+    };
+
     return (
         <section id="ai-matchmaker" className="relative pt-12 pb-16 px-4 sm:px-6 lg:px-8 text-center overflow-hidden">
             {/* Background Glow Effect */}
@@ -11,22 +26,33 @@ const HeroSection = () => {
                 <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-tight">
                     Find the Perfect Laptop <br />
                     <span className="bg-linear-to-r from-blue-400 via-indigo-400 to-purple-400 bg-clip-text text-transparent">
-                        Tailored to Your Workflow
+                        &amp; Essential Accessories
                     </span>
                 </h1>
 
                 {/* Subtitle */}
                 <p className="text-sm sm:text-base text-slate-400 max-w-2xl mx-auto leading-relaxed">
-                    Unsure which specs suit your work or gaming? Describe your needs to our AI Advisor or compare top laptops side by side.
+                    From high-performance laptops to precision mice, keyboards, hubs, and bags — describe your needs to our AI Advisor or explore by category.
                 </p>
 
-                <div className="flex justify-center items-center gap-4 pt-2">
-                    <a 
-                        href="#explore" 
-                        className="px-8 py-3.5 rounded-xl bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold text-sm shadow-[0_0_25px_rgba(79,70,229,0.4)] hover:shadow-[0_0_30px_rgba(79,70,229,0.6)] transition-all inline-block"
+                <div className="flex flex-wrap justify-center items-center gap-3.5 pt-2">
+                    <button
+                        type="button"
+                        onClick={() => handleBrowseType('laptop')}
+                        className="px-7 py-3.5 rounded-xl bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold text-sm shadow-[0_0_25px_rgba(79,70,229,0.4)] hover:shadow-[0_0_30px_rgba(79,70,229,0.6)] transition-all inline-flex items-center gap-2 cursor-pointer"
                     >
+                        <Laptop className="size-4" />
                         Browse Laptops
-                    </a>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => handleBrowseType('accessory')}
+                        className="px-7 py-3.5 rounded-xl bg-[#0e1322] hover:bg-slate-800/90 text-slate-100 border border-purple-500/40 hover:border-purple-400/70 font-semibold text-sm shadow-[0_0_20px_rgba(147,51,234,0.15)] transition-all inline-flex items-center gap-2 cursor-pointer"
+                    >
+                        <Headphones className="size-4 text-purple-400" />
+                        Shop Accessories
+                    </button>
                 </div>
 
                 {/* Feature Cards Grid */}
@@ -47,7 +73,7 @@ const HeroSection = () => {
                         </div>
                         <div>
                             <h4 className="text-xs font-bold text-white">Express Delivery</h4>
-                            <p className="text-[11px] text-slate-400">Safe & Insured Shipping</p>
+                            <p className="text-[11px] text-slate-400">Safe &amp; Insured Shipping</p>
                         </div>
                     </div>
 

@@ -1,12 +1,12 @@
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { HashLink } from "react-router-hash-link";
-import { useAppDispatch, useAppSelector } from "../../hooks/redux.hooks"
+import { GitCompare, Headphones, Menu, PackageCheck, ShoppingCart, X } from "lucide-react";
+import { useAppDispatch, useAppSelector } from "../../hooks/redux.hooks";
 import { useLogoutMutation } from "../../features/auth/authApiSlice";
 import { logout } from "../../features/auth/authSlice";
-import Search from "./Search";
-import { GitCompare, Menu, PackageCheck, ShoppingCart, X } from "lucide-react";
 import { AiAdvisorModal } from "@/features/ai/components/AiAdvisorModal";
-import { useState } from "react";
+import Search from "./Search";
 import { UserMenuDropdown } from "./UserMenuDropdown";
 
 const Navbar = () => {
@@ -30,6 +30,7 @@ const Navbar = () => {
             navigate("/login");
         }
     };
+
     return (
         <nav className="bg-[#0a0d18]/90 backdrop-blur-xl border-b border-slate-800/80 sticky top-0 z-50 transition-all">
             <div className="max-w-360 mx-auto px-3 sm:px-6 lg:px-8">
@@ -44,11 +45,19 @@ const Navbar = () => {
                         </span>
                     </Link>
 
-                    {/* Navigation Links */}
-                    <div className="hidden lg:flex items-center gap-6 xl:gap-8 shrink-0">
+                    {/* Desktop Navigation Links */}
+                    <div className="hidden xl:flex items-center gap-5 2xl:gap-7 shrink-0">
+                        <HashLink
+                            smooth
+                            to="/?productType=accessory#explore"
+                            className="text-sm font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap flex items-center gap-1.5"
+                        >
+                            <Headphones className="w-4 h-4 text-purple-400" />
+                            Accessories
+                        </HashLink>
                         <Link
                             to="/track-order"
-                            className="text-base font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap flex items-center gap-1.5"
+                            className="text-sm font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap flex items-center gap-1.5"
                         >
                             <PackageCheck className="w-4 h-4 text-blue-400" />
                             Track Order
@@ -141,6 +150,15 @@ const Navbar = () => {
                     </div>
 
                     <div className="flex flex-col space-y-1">
+                        <HashLink
+                            smooth
+                            to="/?productType=accessory#explore"
+                            onClick={() => setMobileMenuOpen(false)}
+                            className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800/70 hover:text-white transition-colors"
+                        >
+                            <Headphones className="w-4 h-4 text-purple-400" />
+                            Accessories
+                        </HashLink>
                         <Link
                             to="/track-order"
                             onClick={() => setMobileMenuOpen(false)}
@@ -169,7 +187,7 @@ const Navbar = () => {
                 </div>
             )}
         </nav>
-    )
-}
+    );
+};
 
-export default Navbar
+export default Navbar;
