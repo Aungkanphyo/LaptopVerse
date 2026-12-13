@@ -167,6 +167,12 @@ export const productApiSlice = apiSlice.injectEndpoints({
             invalidatesTags: ['Category'],
         }),
 
+        // Brands Endpoints (Public & Admin)
+        getPublicBrands: builder.query<{ brands: IBrandItem[] }, void>({
+            query: () => '/brands',
+            providesTags: ['Brand'],
+        }),
+
         // Brands Endpoints
         getBrands: builder.query<{ brands: IBrandItem[] }, void>({
             query: () => '/admin/brands',
@@ -214,6 +220,7 @@ export const {
     useCreateCategoryMutation,
     useUpdateCategoryMutation,
     useToggleCategoryStatusMutation,
+    useGetPublicBrandsQuery,
     useGetBrandsQuery,
     useCreateBrandMutation,
     useUpdateBrandMutation,
