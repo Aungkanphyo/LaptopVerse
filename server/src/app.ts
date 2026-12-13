@@ -22,6 +22,8 @@ import inquiryRoutes from './routes/inquiry.routes';
 import { createServer } from 'http';
 import { initSocket } from './config/socket.config';
 import chatRoutes from './routes/chat.routes';
+import categoryRoutes from './routes/category.routes';
+import brandRoutes from './routes/brand.routes';
 
 const app: Express = express();
 const httpServer = createServer(app);
@@ -59,8 +61,10 @@ app.get('/', (req: Request, res: Response) => {
 // Auth Route
 app.use('/api/v1/auth', authRoutes);
 
-// Product Routes
+// Product, Brand & Catalog Routes
 app.use('/api/v1/products', productRouter);
+app.use('/api/v1/categories', categoryRoutes);
+app.use('/api/v1/brands', brandRoutes);
 
 // Order Routes
 app.use('/api/v1/orders', orderRouter);
