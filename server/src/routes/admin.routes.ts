@@ -2,7 +2,6 @@ import { Router } from "express";
 import { getAllUsersList, getDashboardOverview, updateUserRole, updateUserStatus } from "../controllers/admin.controller";
 import { authorize, protect } from "../middlewares/auth.middleware";
 import { auditLogger } from "../middlewares/auditLogger.middleware";
-import * as couponController from "../controllers/coupon.controller";
 import * as analyticsController from "../controllers/analytics.controller";
 import * as activityLogController from "../controllers/activityLog.controller";
 import { exportLimiter } from '../middlewares/rateLimiter.middleware';
@@ -27,13 +26,6 @@ router.get('/users', getAllUsersList);
 // User Management Routes
 router.put('/users/:id/role', updateUserRole);
 router.put('/users/:id/status', updateUserStatus);
-
-// Coupon Management Routes
-router.get('/coupons', couponController.getAllCoupons); // Get all coupons with advanced filtering
-router.post('/coupons', couponController.createCoupon); // Create new coupon
-
-router.put('/coupons/:id', couponController.updateCoupon); // Update coupon details
-router.delete('/coupons/:id', couponController.deleteCoupon); // Delete coupon
 
 // Analytics & Reporting
 router.get('/analytics/dashboard', analyticsController.getDashboardOverview);
