@@ -1,5 +1,4 @@
 import Order from "../models/order.model";
-import Refund from "../models/refund.model";
 import User from "../models/user.model";
 
 export const getDashboardStats = async () => {
@@ -18,17 +17,6 @@ export const getDashboardStats = async () => {
                 shippedOrders: { $sum: {$cond: [{$eq: ["$orderStatus", "Shipped"]}, 1, 0]} },
                 deliveredOrders: {$sum: {$cond: [{$eq: ["$orderStatus", "Delivered"]}, 1, 0]} },
                 cancelledOrders: {$sum: {$cond: [{$eq: ["$orderStatus", "Cancelled"]}, 1, 0]} },
-            }
-        }
-    ]);
-
-    const refundStatsPromise = Refund.aggregate([
-        {$match: {status: "Completed"}},
-        {
-            $group: {
-                _id: null,
-                totalRefundAmount: {$sum: "$totalRefundAmount"},
-                refundCount: {$sum: 1},
             }
         }
     ]);
@@ -54,9 +42,8 @@ export const getDashboardStats = async () => {
     const activeUsersPromise = User.countDocuments({role: "user", status: "active"});
 
     // Execution in Parallel
-    const [orderStats, refundStats, topProducts, totalUsers, activeUsers] = await Promise.all([
+    const [orderStats, topProducts, totalUsers, activeUsers] = await Promise.all([
         orderStatsPromise,
-        refundStatsPromise,
         topProductsPromise,
         totalUsersPromise,
         activeUsersPromise
@@ -66,16 +53,10 @@ export const getDashboardStats = async () => {
         totalOrders: 0, totalGrossRevenue: 0, processingOrders: 0, 
         shippedOrders: 0, deliveredOrders: 0, cancelledOrders: 0 
     };
-    const refunds = refundStats[0] || { totalRefundAmount: 0, refundCount: 0 };
-
-    // Net Revenue Calculation
-    const netRevenue = orders.totalGrossRevenue - refunds.totalRefundAmount;
 
     return {
         financials: {
-            grossRevenue: orders.totalGrossRevenue,
-            totalRefunded: refunds.totalRefundAmount,
-            netRevenue: netRevenue
+            totalRevenue: orders.totalGrossRevenue,
         },
         orders: {
             total: orders.totalOrders,
@@ -83,7 +64,6 @@ export const getDashboardStats = async () => {
             shipped: orders.shippedOrders,
             delivered: orders.deliveredOrders,
             cancelled: orders.cancelledOrders,
-            refunded: refunds.refundCount
         },
         customers: {
             total: totalUsers,
