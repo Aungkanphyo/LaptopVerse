@@ -53,3 +53,17 @@ export const exportLimiter = rateLimit({
         next(new AppError('Too many requests from this IP, please try again after 15 minutes.', options.statusCode));
     }
 });
+
+/**
+ * Public Order Tracking Rate Limiter
+ * Protects against brute-forcing sequential order codes with phone numbers.
+ */
+export const trackOrderLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 15, // Maximum 15 tracking lookups per IP within 15 minutes
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req: Request, res: Response, next: NextFunction, options) => {
+        next(new AppError('Too many order tracking attempts from this IP. Please try again after 15 minutes.', options.statusCode));
+    }
+});

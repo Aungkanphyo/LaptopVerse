@@ -7,10 +7,19 @@ export const getDashboardStats = async () => {
             $group: {
                 _id: null,
                 totalOrders: { $sum: 1 },
-                // Adding totalPrice of orders that were not cancelled
+                // Adding totalPrice of non-cancelled orders with verified/confirmed payment
                 totalGrossRevenue: {
                     $sum: {
-                        $cond: [{$ne: ["$orderStatus", "Cancelled"]}, "$totalPrice", 0]
+                        $cond: [
+                            {
+                                $and: [
+                                    { $ne: ["$orderStatus", "Cancelled"] },
+                                    { $eq: ["$paymentInfo.status", "succeeded"] },
+                                ]
+                            },
+                            "$totalPrice",
+                            0
+                        ]
                     }
                 },
                 processingOrders: { $sum: { $cond: [{ $eq: ["$orderStatus", "Processing"] }, 1, 0] } },
@@ -21,9 +30,14 @@ export const getDashboardStats = async () => {
         }
     ]);
 
-    // Top 5 Selling Products
+    // Top 5 Selling Products (confirmed, non-cancelled orders only)
     const topProductsPromise = Order.aggregate([
-        {$match: {orderStatus: {$ne: "Cancelled"}}}, // Exclude cancelled orders
+        {
+            $match: {
+                orderStatus: { $ne: "Cancelled" },
+                "paymentInfo.status": "succeeded",
+            }
+        },
         {$unwind: "$orderItems"},
         {
             $group: {
@@ -84,11 +98,12 @@ export const getMonthlySalesTrend = async () => {
     twelveMonthsAgo.setHours(0, 0, 0, 0);
 
     return await Order.aggregate([
-        // Only orders from the last 12 months will be accepted. Orders must not have been cancelled.
+        // Only confirmed, non-cancelled orders from the last 12 months
         {
             $match: {
                 createdAt: { $gte: twelveMonthsAgo },
-                orderStatus: { $ne: "Cancelled" }
+                orderStatus: { $ne: "Cancelled" },
+                "paymentInfo.status": "succeeded",
             }
         },
         // Extracting month and year from date

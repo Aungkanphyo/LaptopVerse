@@ -2,27 +2,63 @@ import { NextFunction, Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler";
 import { AppError } from "../utils/error.utils";
 import { safeJsonParse } from "../utils/safeJsonParse.utils";
-import { uploadToCloudinary } from "../config/cloudinary.config";
+import { deleteFromCloudinary, uploadToCloudinary } from "../config/cloudinary.config";
 import * as orderService from "../services/order.service";
-import { OrderStatus } from "../models/order.model";
+import { isValidImageBuffer } from "../middlewares/upload.middleware";
 
 // User Controller function
 /**
  * @desc Create New Order
  * @route POST /api/v1/orders/new
- * @access Private (User)
+ * @access Public / Private (Optional Auth — Guest & User)
  */
 export const newOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const shippingInfo = safeJsonParse(req.body.shippingInfo);
-    const orderItems = safeJsonParse(req.body.orderItems);
-    const paymentInfo = safeJsonParse(req.body.paymentInfo);
+    const body = req.body ?? {};
+    const shippingInfo = safeJsonParse(body.shippingInfo);
+    const orderItems = safeJsonParse(body.orderItems);
+    const rawPaymentInfo = safeJsonParse(body.paymentInfo);
+    const paymentInfo =
+        rawPaymentInfo && typeof rawPaymentInfo === "object" && !Array.isArray(rawPaymentInfo)
+            ? rawPaymentInfo
+            : {};
 
-   if (!shippingInfo || !orderItems || !Array.isArray(orderItems) || orderItems.length === 0) {
+    if (!shippingInfo || typeof shippingInfo !== "object" || Array.isArray(shippingInfo) || !orderItems || !Array.isArray(orderItems) || orderItems.length === 0) {
         return next(new AppError("The information is incomplete. (Invalid Order Data)", 400));
     }
 
-    const itemsPrice = Number(req.body.itemsPrice) || 0;
-    const totalPrice = Number(req.body.totalPrice) || 0;
+    // Only accept payment reference ID from client; slip metadata must come from server upload.
+    const rawClientPaymentId = (paymentInfo as Record<string, unknown>).id;
+    if (rawClientPaymentId !== undefined && rawClientPaymentId !== null && typeof rawClientPaymentId !== "string") {
+        return next(new AppError("Invalid paymentInfo.id: must be a string", 400));
+    }
+    const clientPaymentId: string | undefined =
+        typeof rawClientPaymentId === "string" && rawClientPaymentId.trim().length > 0
+            ? rawClientPaymentId.trim()
+            : undefined;
+
+    if (clientPaymentId && clientPaymentId.toLowerCase().startsWith("manual:") && !req.file?.buffer) {
+        return next(new AppError("Payment slip image is required for manual bank transfer orders", 400));
+    }
+
+    if (req.file?.buffer && !isValidImageBuffer(req.file.buffer)) {
+        return next(new AppError("Invalid payment slip file: must be a valid JPEG, PNG, WebP, or GIF image", 400));
+    }
+
+    const basePaymentInfo = {
+        ...(clientPaymentId ? { id: clientPaymentId } : {}),
+    };
+
+    // Validate payload, products, and stock BEFORE uploading to Cloudinary to avoid wasted bandwidth/orphaned files.
+    await orderService.validateOrderBeforeUploadService(
+        {
+            shippingInfo,
+            orderItems,
+            paymentInfo: basePaymentInfo,
+            itemsPrice: 0,
+            totalPrice: 0,
+        },
+        req.userId
+    );
 
     let slipUrl: string | undefined = undefined;
     let slipPublicId: string | undefined = undefined;
@@ -35,25 +71,32 @@ export const newOrder = asyncHandler(async (req: Request, res: Response, next: N
     }
 
     const finalPaymentInfo = {
-        ...paymentInfo,
+        ...basePaymentInfo,
         ...(slipUrl ? { slipUrl, slipPublicId } : {}),
     };
 
-    const order = await orderService.createOrderService(
-        {
-            shippingInfo,
-            orderItems,
-            paymentInfo: finalPaymentInfo,
-            itemsPrice,
-            totalPrice,
-        },
-        req.userId as string
-    );
+    try {
+        const order = await orderService.createOrderService(
+            {
+                shippingInfo,
+                orderItems,
+                paymentInfo: finalPaymentInfo,
+                itemsPrice: 0,
+                totalPrice: 0,
+            },
+            req.userId
+        );
 
-    res.status(201).json({
-        success: true,
-        order,
-    });
+        res.status(201).json({
+            success: true,
+            order,
+        });
+    } catch (error) {
+        if (slipPublicId) {
+            await deleteFromCloudinary(slipPublicId);
+        }
+        throw error;
+    }
 });
 
 /**
@@ -95,11 +138,11 @@ export const myOrders = asyncHandler(async (req: Request, res: Response, next: N
  * @access Private (Admin)
  */
 export const getAllOrders = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const page = parseInt(req.query.page as string, 10);
-    const limit = parseInt(req.query.limit as string, 10);
-    const status = req.query.status as string;
-    const keyword = req.query.keyword as string;
-    const paymentStatus = req.query.paymentStatus as string;
+    const page = typeof req.query.page === "string" ? parseInt(req.query.page, 10) : NaN;
+    const limit = typeof req.query.limit === "string" ? parseInt(req.query.limit, 10) : NaN;
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
+    const keyword = typeof req.query.keyword === "string" ? req.query.keyword : undefined;
+    const paymentStatus = typeof req.query.paymentStatus === "string" ? req.query.paymentStatus : undefined;
 
     const result = await orderService.getAllOrdersAdminService({
         page,
@@ -121,7 +164,7 @@ export const getAllOrders = asyncHandler(async (req: Request, res: Response, nex
  * @access Private (Admin)
  */
 export const updateOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { status, courierName, trackingNumber, cancellationReason } = req.body;
+    const { status, courierName, trackingNumber, cancellationReason } = req.body ?? {};
 
     const order = await orderService.updateOrderStatusAdminService(req.params.id, {
         status,
@@ -143,7 +186,12 @@ export const updateOrder = asyncHandler(async (req: Request, res: Response, next
  * @access Private (Admin)
  */
 export const deleteOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    await orderService.deleteOrderService(req.params.id);
+    const deletedOrder = await orderService.deleteOrderService(req.params.id);
+
+    // Clean up orphaned payment slips only for Cancelled orders; keep Delivered slips for audit/accounting records.
+    if (deletedOrder.orderStatus === 'Cancelled' && deletedOrder.slipPublicId) {
+        await deleteFromCloudinary(deletedOrder.slipPublicId);
+    }
 
     res.status(200).json({
         success: true,
@@ -158,13 +206,13 @@ export const deleteOrder = asyncHandler(async (req: Request, res: Response, next
  */
 // Admin Payment Verification Endpoint
 export const verifyPayment = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { paymentStatus, rejectionReason } = req.body;
+    const { paymentStatus, rejectionReason } = req.body ?? {};
 
     if (!['succeeded', 'failed'].includes(paymentStatus)) {
         return next(new AppError("Invalid payment status value.", 400));
     }
 
-    const order = await orderService.verifyPaymentService(
+    const { order, emailStatus } = await orderService.verifyPaymentService(
         req.params.id,
         paymentStatus,
         rejectionReason
@@ -174,6 +222,7 @@ export const verifyPayment = asyncHandler(async (req: Request, res: Response, ne
         success: true,
         message: `Payment status updated to ${paymentStatus}`,
         order,
+        emailStatus,
     });
 });
 
@@ -183,7 +232,7 @@ export const verifyPayment = asyncHandler(async (req: Request, res: Response, ne
  * @access Public
  */
 export const trackOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { orderCode, phoneNo } = req.body;
+    const { orderCode, phoneNo } = req.body ?? {};
 
     if (typeof orderCode !== "string" || typeof phoneNo !== "string" || !orderCode.trim() || !phoneNo.trim()) {
         return next(new AppError("Please provide both Order ID and Phone Number", 400));

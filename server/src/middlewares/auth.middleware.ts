@@ -59,21 +59,22 @@ export const protect = asyncHandler(async (req: Request, res: Response, next: Ne
 });
 
 /**
- * @desc Middleware that optionally extracts user info if token is present, but allows guest access
+ * @desc Optionally extracts user info if token is present, while allowing true Guests.
+ * If a client explicitly sends an expired/invalid Bearer token, returns 401 so the client
+ * can silently refresh its session or log out instead of silently downgrading to a Guest order.
  * @access Public / Optional Auth Routes
  */
 export const optionalAuth = (req: Request, res: Response, next: NextFunction) => {
-    let token: string | undefined;
+    const authHeader = req.headers.authorization;
+    const bearerToken =
+        authHeader && authHeader.startsWith('Bearer ')
+            ? authHeader.split(' ')[1]?.trim()
+            : undefined;
+    const cookieToken = req.cookies?.accessToken as string | undefined;
+    const token = bearerToken || cookieToken;
 
-    // Get token from Header or Cookies
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-        token = req.headers.authorization.split(' ')[1];
-    } else if (req.cookies?.accessToken) {
-        token = req.cookies.accessToken;
-    }
-
-    // If there is no token, the user will be allowed to continue as a Guest without displaying an error
-    if (!token) {
+    // if guest no token provided
+    if(!token){
         return next();
     }
 
@@ -82,13 +83,27 @@ export const optionalAuth = (req: Request, res: Response, next: NextFunction) =>
         if (typeof decoded !== 'string' && decoded.id) {
             req.userId = decoded.id;
             req.role = decoded.role;
+            return next();
         }
     } catch {
-        // If the token has expired or is invalid, the process will continue as a guest without throwing an error
+        // Logged-in client sent an expired/invalid Bearer token -> trigger silent refresh / logout
+        if (bearerToken) {
+            return next(new AppError('Not authorized, token failed or expired.', 401));
+        }
+
+        res.clearCookie('accessToken');
         req.userId = undefined;
         req.role = undefined;
+        return next();
     }
-    next();
+
+    if (bearerToken) {
+        return next(new AppError('Invalid token structure.', 401));
+    }
+
+    req.userId = undefined;
+    req.role = undefined;
+    return next();
 };
 
 /**

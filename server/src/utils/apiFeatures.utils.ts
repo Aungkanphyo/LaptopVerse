@@ -10,7 +10,7 @@ interface QueryString {
     [key: string]: any, // other fields (price[gte], category, etc.)
 }
 
-const escapeRegex = (value: string): string =>
+export const escapeRegex = (value: string): string =>
     value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export class APIFeatures {
@@ -23,36 +23,25 @@ export class APIFeatures {
     }
 
     // Search functionality (Dynamic Fields Support)
-    async search(searchFields: string[] = ['name', 'description']) {
-        const rawKeyword = this.queryString.keyword?.trim();
+    search(
+        searchFields: string[] = ['name', 'description'],
+        extraConditions: Record<string, any>[] = []
+    ) {
+        const rawKeyword =
+            typeof this.queryString.keyword === 'string'
+                ? this.queryString.keyword.trim()
+                : '';
         if (rawKeyword) {
             const safeKeyword = escapeRegex(rawKeyword);
-            const keywordRegex = new RegExp(safeKeyword, 'i');
-
-            const [matchingBrands, matchingCategories] = await Promise.all([
-                Brand.find({ name: keywordRegex }).select('_id'),
-                Category.find({ name: keywordRegex }).select('_id'),
-            ]);
-
-            const brandIds = matchingBrands.map((b) => b._id);
-            const categoryIds = matchingCategories.map((c) => c._id);
-
-            const searchConditions: any[] = searchFields.map((field) => ({
-                [field]: {
-                    $regex: safeKeyword,
-                    $options: 'i',
-                },
-            }));
-
-            if (brandIds.length > 0) {
-                searchConditions.push({ brand: { $in: brandIds } });
-            }
-
-            if (categoryIds.length > 0) {
-                searchConditions.push({ category: { $in: categoryIds } });
-            }
-
-            // Use .and() so search $or never merges/overwrites an existing $or (e.g. productType filter)
+            const searchConditions: Record<string, any>[] = [
+                ...searchFields.map((field) => ({
+                    [field]: {
+                        $regex: safeKeyword,
+                        $options: 'i',
+                    },
+                })),
+                ...extraConditions,
+            ];
             this.query = this.query.and([{ $or: searchConditions }]);
         }
 
@@ -102,8 +91,6 @@ export class APIFeatures {
                 parsedQueryObj[key] = parseFloat(parsedQueryObj[key]);
             }
         }
-        // Debug Log (To verify the fix)
-        // console.log("✅ Final Filter Object:", JSON.stringify(parsedQueryObj, null, 2));
 
         if (Object.keys(parsedQueryObj).length > 0) {
             this.query = this.query.find(parsedQueryObj);

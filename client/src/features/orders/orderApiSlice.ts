@@ -67,8 +67,17 @@ export const orderApiSlice = apiSlice.injectEndpoints({
                 method: "PUT",
                 body,
             }),
-            invalidatesTags: ["Order"],
+            invalidatesTags: (_result, _error, { status }) =>
+                status === "Cancelled"
+                    ? [
+                        "Order",
+                        { type: "Product", id: "LIST" },
+                        { type: "Product", id: "STATS" },
+                        "Product",
+                    ]
+                    : ["Order"],
         }),
+        
         // Guest Order Tracking API
         trackOrder: builder.query<{ success: boolean; order: IOrder }, ITrackOrderRequest>({
             query: ({ orderCode, phoneNo }) => ({

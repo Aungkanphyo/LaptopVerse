@@ -23,6 +23,17 @@ export const errorHandler = (
         message = `Invalid ID format for path: ${(err as any).path}`;
     }
 
+    // Mongoose Validation Error (e.g., Missing required field, min/max constraint)
+    else if(err.name === 'ValidationError' && (err as any).errors) {
+        statusCode = 400; // Bad Request
+        const validationErrors = Object.values((err as any).errors).map((e: any) => ({
+            field: e.path,
+            message: e.message,
+        }));
+        message = validationErrors.map((e) => e.message).join(', ') || 'Validation Error';
+        errors = validationErrors;
+    }
+
     // Mongoose Duplicate Key Error (e.g., Unique email is already taken)
     else if(err.name === 'MongoServerError' && (err as any).code === 11000) {
         statusCode = 409; // Conflict

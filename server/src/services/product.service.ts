@@ -1,9 +1,10 @@
 import mongoose from 'mongoose';
 import Product, { IImage, ISpecItem, ProductType } from '../models/product.model';
+import Brand from '../models/brand.model';
 import Category from '../models/category.model';
 import { AppError } from '../utils/error.utils';
 import { deleteFromCloudinary, uploadToCloudinary } from '../config/cloudinary.config';
-import { APIFeatures } from '../utils/apiFeatures.utils';
+import { APIFeatures, escapeRegex } from '../utils/apiFeatures.utils';
 
 export interface CreateProductInput {
     name: string;
@@ -201,9 +202,28 @@ export const getAllProducts = async (rawQuery: Record<string, any>) => {
         baseFilter.productType = 'accessory';
     }
 
-    const features = new APIFeatures(Product.find(baseFilter), restQuery);
-    await features.search();
-    features.filter();
+    const extraConditions: Record<string, any>[] = [];
+    const rawKeyword = typeof restQuery.keyword === 'string' ? restQuery.keyword.trim() : '';
+
+    if (rawKeyword) {
+        const keywordRegex = new RegExp(escapeRegex(rawKeyword), 'i');
+        const [matchingBrands, matchingCategories] = await Promise.all([
+            Brand.find({ name: keywordRegex }).select('_id'),
+            Category.find({ name: keywordRegex }).select('_id'),
+        ]);
+
+        if (matchingBrands.length > 0) {
+            extraConditions.push({ brand: { $in: matchingBrands.map((b) => b._id) } });
+        }
+
+        if (matchingCategories.length > 0) {
+            extraConditions.push({ category: { $in: matchingCategories.map((c) => c._id) } });
+        }
+    }
+
+    const features = new APIFeatures(Product.find(baseFilter), restQuery)
+        .search(['name', 'description'], extraConditions)
+        .filter();
 
     const totalDocs = await features.query.clone().countDocuments();
 

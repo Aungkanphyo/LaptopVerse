@@ -30,12 +30,13 @@ export const getDashboardOverview = asyncHandler(async (req: Request, res: Respo
  * @route GET /api/v1/admin/analytics/export-orders
  */
 export const exportOrderReport = asyncHandler(async (req: Request, res: Response) => {
-    const { startDate, endDate } = req.query;
+    const startDate = typeof req.query.startDate === "string" ? req.query.startDate : undefined;
+    const endDate = typeof req.query.endDate === "string" ? req.query.endDate : undefined;
 
     // Getting Cursor and Transformer from Service
-    const { mongooseCursor, transformer } = await exportService.getOrderExportStream(
-        startDate as string,
-        endDate as string
+    const { mongooseCursor, transformer } = exportService.getOrderExportStream(
+        startDate,
+        endDate
     );
 
     const fields = [
