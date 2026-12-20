@@ -1,6 +1,8 @@
 import mongoose, { Model, Schema } from "mongoose";
 
 export type OrderStatus = 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
+export type PaymentStatus = 'pending' | 'succeeded' | 'failed';
+export const PAYMENT_STATUSES: readonly PaymentStatus[] = ['pending', 'succeeded', 'failed'];
 
 export interface IOrderUser {
     _id?: mongoose.Types.ObjectId;
@@ -33,7 +35,7 @@ export interface IOrder<TUser = mongoose.Types.ObjectId> {
 
     paymentInfo: {
         id?: string; // Payment gateway transaction ID
-        status: string; // e.g., 'succeeded', 'pending'
+        status: PaymentStatus;
         slipUrl?: string;     // Cloudinary Image URL
         slipPublicId?: string; // Cloudinary Public ID
     };
@@ -89,7 +91,7 @@ const shippingInfoSchema: Schema<IShippingInfo> = new Schema({
 }
 );
 
-const orderSchema: Schema<IOrder> = new Schema({
+const orderSchema = new Schema<IOrder>({
     orderCode: {
         type: String,
         required: true,
@@ -108,7 +110,12 @@ const orderSchema: Schema<IOrder> = new Schema({
 
     paymentInfo: {
         id: { type: String }, // Payment gateway transaction ID
-        status: { type: String, default: 'pending' }, // e.g., 'succeeded', 'pending'
+        status: {
+            type: String,
+            required: true,
+            default: 'pending',
+            enum: PAYMENT_STATUSES,
+        },
         slipUrl: { type: String },
         slipPublicId: { type: String },
     },
@@ -157,6 +164,6 @@ orderSchema.index({ "trackingInfo.trackingNumber": 1 }, { sparse: true });
 // OPTIMIZATION: To enable Quick Search using the phone number in the Admin Keyword Search.
 orderSchema.index({ "shippingInfo.phoneNo": 1 });
 
-export const Order: Model<IOrder> = mongoose.model('Order', orderSchema);
+export const Order = mongoose.model('Order', orderSchema);
 
 export default Order;
