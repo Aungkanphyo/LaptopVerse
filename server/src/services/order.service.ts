@@ -718,38 +718,6 @@ export const updateOrderStatusAdminService = async (
     return updatedOrder;
 };
 
-export interface IDeleteOrderResult {
-    orderStatus: OrderStatus;
-    slipPublicId?: string;
-}
-
-/**
- * @desc Delete Order
- */
-export const deleteOrderService = async (orderId: string): Promise<IDeleteOrderResult> => {
-    if (!orderId || !mongoose.Types.ObjectId.isValid(orderId)) {
-        throw new AppError('Invalid order ID format', 400);
-    }
-
-    const deletedOrder = await Order.findOneAndDelete({
-        _id: orderId,
-        orderStatus: { $in: ['Cancelled', 'Delivered'] },
-    }).lean();
-
-    if (!deletedOrder) {
-        const exists = await Order.exists({ _id: orderId });
-        if (!exists) {
-            throw new AppError('Order not found with this ID', 404);
-        }
-        throw new AppError('Active orders must be cancelled before deletion', 400);
-    }
-
-    return {
-        orderStatus: deletedOrder.orderStatus,
-        slipPublicId: deletedOrder.paymentInfo?.slipPublicId,
-    };
-};
-
 /**
  * @desc Verify Payment Status & Send Email Notification
  */
