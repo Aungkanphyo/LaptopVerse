@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { useLazyGetMeQuery } from "../../features/auth/authApiSlice";
+import { useRefreshTokenMutation } from "../../features/auth/authApiSlice";
 import { useAppDispatch } from "../../hooks/redux.hooks";
 import { setCredentials } from "../../features/auth/authSlice";
 import { toast } from "sonner";
@@ -9,7 +9,7 @@ const OAuthHandler = () => {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
-    const [triggerGetMe] = useLazyGetMeQuery();
+    const [triggerRefresh] = useRefreshTokenMutation();
     const hasHandledRef = useRef(false);
 
     useEffect(() => {
@@ -18,12 +18,14 @@ const OAuthHandler = () => {
         if (authStatus === "success" && !hasHandledRef.current) {
             hasHandledRef.current = true;
 
-            triggerGetMe(undefined, false)
+            triggerRefresh()
                 .unwrap()
                 .then((res) => {
-                    if (res?.user) {
-                        dispatch(setCredentials({ user: res.user, accessToken: res.accessToken || "" }));
+                    if (res?.user && res?.accessToken) {
+                        dispatch(setCredentials({ user: res.user, accessToken: res.accessToken }));
                         toast.success("Successfully logged in with Google!");
+                    } else {
+                        toast.error("Google authentication failed.");
                     }
                 })
                 .catch(() => toast.error("Google authentication failed."))
@@ -32,7 +34,7 @@ const OAuthHandler = () => {
                     hasHandledRef.current = false;
                 });
         }
-    }, [searchParams, triggerGetMe, dispatch, navigate]);
+    }, [searchParams, triggerRefresh, dispatch, navigate]);
 
     return null;
 };

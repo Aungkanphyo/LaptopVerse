@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler";
 import { ILoginInput, IRegisterInput, IResendOtpInput, IVerifyOtpInput } from "../types/auth.types";
 import * as authService from '../services/auth.service';
-import { clearTokensFromCookie, generateAccessToken, sendTokenAsCookie, verifyRefreshToken } from "../utils/jwt.utils";
+import { clearTokensFromCookie, generateAccessToken, sendTokenAsCookie, setAccessTokenCookie, verifyRefreshToken } from "../utils/jwt.utils";
 import User, { IUserDocument } from "../models/user.model";
 import { AppError } from "../utils/error.utils";
 import { JwtPayload } from "jsonwebtoken";
@@ -191,6 +191,7 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
     try {
         decoded = verifyRefreshToken(refreshToken);
     } catch (error) {
+        clearTokensFromCookie(res);
         return next(new AppError('Invalid or expired refresh token. Please log in again.', 401));
     }
 
@@ -198,11 +199,13 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
         const user = await User.findById(decoded.id);
 
         if (!user) {
+            clearTokensFromCookie(res);
             return next(new AppError('User belonging to this token no longer exists.', 401));
         }
 
-        // Generate a new Access Token using existing helper
+        // Generate a new Access Token and update both HttpOnly cookie and JSON response
         const accessToken = generateAccessToken(user._id.toString(), user.role);
+        setAccessTokenCookie(res, accessToken);
 
         res.status(200).json({
             success: true,
@@ -212,10 +215,13 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
                 fullName: user.fullName,
                 email: user.email,
                 role: user.role,
-                avatar: user.avatar
+                avatar: user.avatar,
+                isVerified: user.isVerified,
+                twoFactorEnabled: user.twoFactorEnabled,
             },
         });
     } else {
+        clearTokensFromCookie(res);
         return next(new AppError('Invalid token structure.', 401));
     }
 });

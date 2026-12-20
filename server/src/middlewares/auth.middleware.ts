@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler";
 import { AppError } from "../utils/error.utils";
 import { JwtPayload } from "jsonwebtoken";
-import { verifyAccessToken } from "../utils/jwt.utils";
+import { clearAccessTokenCookie, clearTokensFromCookie, verifyAccessToken, verifyRefreshToken } from "../utils/jwt.utils";
 import User, { IUserDocument } from "../models/user.model";
 
 /**
@@ -60,10 +60,21 @@ export const protect = asyncHandler(async (req: Request, res: Response, next: Ne
 
 /**
  * @desc Optionally extracts user info if token is present, while allowing true Guests.
- * If a client explicitly sends an expired/invalid Bearer token, returns 401 so the client
- * can silently refresh its session or log out instead of silently downgrading to a Guest order.
+ * If a client sends an expired/invalid Bearer token, or has a valid refreshToken cookie
+ * without a valid accessToken, returns 401 so the client can silently refresh instead of
+ * silently downgrading to a Guest order.
  * @access Public / Optional Auth Routes
  */
+const hasValidRefreshCookie = (refreshCookie?: string): boolean => {
+    if (!refreshCookie) return false;
+    try {
+        const decoded = verifyRefreshToken(refreshCookie);
+        return typeof decoded !== 'string' && Boolean(decoded.id);
+    } catch {
+        return false;
+    }
+};
+
 export const optionalAuth = (req: Request, res: Response, next: NextFunction) => {
     const authHeader = req.headers.authorization;
     const bearerToken =
@@ -71,10 +82,17 @@ export const optionalAuth = (req: Request, res: Response, next: NextFunction) =>
             ? authHeader.split(' ')[1]?.trim()
             : undefined;
     const cookieToken = req.cookies?.accessToken as string | undefined;
+    const refreshCookie = req.cookies?.refreshToken as string | undefined;
     const token = bearerToken || cookieToken;
 
-    // if guest no token provided
-    if(!token){
+    // If no access token is provided
+    if (!token) {
+        if (refreshCookie) {
+            if (hasValidRefreshCookie(refreshCookie)) {
+                return next(new AppError('Not authorized, access token missing.', 401));
+            }
+            clearTokensFromCookie(res);
+        }
         return next();
     }
 
@@ -91,7 +109,16 @@ export const optionalAuth = (req: Request, res: Response, next: NextFunction) =>
             return next(new AppError('Not authorized, token failed or expired.', 401));
         }
 
-        res.clearCookie('accessToken');
+        if (refreshCookie) {
+            if (hasValidRefreshCookie(refreshCookie)) {
+                clearAccessTokenCookie(res);
+                return next(new AppError('Not authorized, token failed or expired.', 401));
+            }
+            clearTokensFromCookie(res);
+        } else {
+            clearAccessTokenCookie(res);
+        }
+
         req.userId = undefined;
         req.role = undefined;
         return next();
@@ -99,6 +126,16 @@ export const optionalAuth = (req: Request, res: Response, next: NextFunction) =>
 
     if (bearerToken) {
         return next(new AppError('Invalid token structure.', 401));
+    }
+
+    if (refreshCookie) {
+        if (hasValidRefreshCookie(refreshCookie)) {
+            clearAccessTokenCookie(res);
+            return next(new AppError('Invalid token structure.', 401));
+        }
+        clearTokensFromCookie(res);
+    } else {
+        clearAccessTokenCookie(res);
     }
 
     req.userId = undefined;

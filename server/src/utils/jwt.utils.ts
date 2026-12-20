@@ -72,6 +72,21 @@ export const generateRefreshToken = (userId: string, role: string): string => {
     });
 };
 
+// Access Token cookie helper
+export const setAccessTokenCookie = (res: Response, accessToken: string): void => {
+    const baseCookieOptions = getBaseCookieOptions();
+    res.cookie('accessToken', accessToken, {
+        ...baseCookieOptions,
+        maxAge: parseExpiryToMs(ACCESS_EXPIRY),
+    });
+};
+
+// Clear only the Access Token cookie with matching options
+export const clearAccessTokenCookie = (res: Response): void => {
+    const baseCookieOptions = getBaseCookieOptions();
+    res.clearCookie('accessToken', baseCookieOptions);
+};
+
 // Tokens are stored in an HttpOnly cookie.
 export const sendTokenAsCookie = (res: Response, user: IUserDocument): { accessToken: string } => {
     const userId = user._id.toString();
@@ -84,10 +99,7 @@ export const sendTokenAsCookie = (res: Response, user: IUserDocument): { accessT
     const baseCookieOptions = getBaseCookieOptions();
 
     // Cookies Set
-    res.cookie('accessToken', accessToken, {
-        ...baseCookieOptions,
-        maxAge: parseExpiryToMs(ACCESS_EXPIRY),
-    });
+    setAccessTokenCookie(res, accessToken);
 
     res.cookie('refreshToken', refreshToken, {
         ...baseCookieOptions,
@@ -99,7 +111,7 @@ export const sendTokenAsCookie = (res: Response, user: IUserDocument): { accessT
 // Delete cookies and log out
 export const clearTokensFromCookie = (res: Response): void => {
     const baseCookieOptions = getBaseCookieOptions();
-    res.clearCookie('accessToken', baseCookieOptions);
+    clearAccessTokenCookie(res);
     res.clearCookie('refreshToken', baseCookieOptions);
 };
 
