@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authorize, optionalAuth, protect } from "../middlewares/auth.middleware";
-import { deleteOrder, getAllOrders, getSingleOrder, myOrders, newOrder, trackOrder, updateOrder, verifyPayment } from "../controllers/order.controller";
+import { getAllOrders, getSingleOrder, myOrders, newOrder, trackOrder, updateOrder, verifyPayment } from "../controllers/order.controller";
 import { upload } from "../middlewares/upload.middleware";
 import { trackOrderLimiter } from "../middlewares/rateLimiter.middleware";
 
@@ -19,8 +19,7 @@ router.route('/admin/:id/verify-payment').put(protect, authorize('admin'), verif
 
 router
     .route('/admin/:id')
-    .put(protect, authorize('admin'), updateOrder)   // PUT /api/v1/orders/admin/:id (Update Status)
-    .delete(protect, authorize('admin'), deleteOrder);          // DELETE /api/v1/orders/admin/:id
+    .put(protect, authorize('admin'), updateOrder);   // PUT /api/v1/orders/admin/:id (Update Status)
 
 router.route('/:id').get(protect, getSingleOrder); // GET /api/v1/orders/:id
 export default router;

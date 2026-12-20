@@ -181,25 +181,6 @@ export const updateOrder = asyncHandler(async (req: Request, res: Response, next
 });
 
 /**
- * @desc Delete Order (Admin)
- * @route DELETE /api/v1/orders/admin/:id
- * @access Private (Admin)
- */
-export const deleteOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const deletedOrder = await orderService.deleteOrderService(req.params.id);
-
-    // Clean up orphaned payment slips only for Cancelled orders; keep Delivered slips for audit/accounting records.
-    if (deletedOrder.orderStatus === 'Cancelled' && deletedOrder.slipPublicId) {
-        await deleteFromCloudinary(deletedOrder.slipPublicId);
-    }
-
-    res.status(200).json({
-        success: true,
-        message: 'Order Deleted Successfully',
-    });
-});
-
-/**
  * @desc    Verify Payment Status (Admin) & Send Email Notification
  * @route   PUT /api/v1/orders/admin/:id/verify-payment
  * @access  Private (Admin)
