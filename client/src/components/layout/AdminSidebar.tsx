@@ -15,7 +15,8 @@ import {
     ShoppingBag,
     Loader2,
     AlertTriangle,
-    Headset
+    Headset,
+    LayoutDashboard
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -109,6 +110,7 @@ export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: A
     };
 
     const menuItems = [
+        { to: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
         { to: '/admin/products', icon: Package, label: 'Manage Products' },
         { to: '/admin/orders', icon: ShoppingBag, label: 'Manage Orders' },
         { to: '/admin/transactions', icon: ReceiptIcon, label: 'Transactions' },
@@ -167,7 +169,11 @@ export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: A
                             label={item.label}
                             collapsed={collapsed}
                             badgeCount={item.badgeCount}
-                            active={location.pathname === item.to || (item.to !== '/admin' && location.pathname.startsWith(item.to))}
+                            active={
+                                item.to === '/admin'
+                                    ? location.pathname === '/admin' || location.pathname === '/admin/'
+                                    : location.pathname === item.to || location.pathname.startsWith(item.to)
+                            }
                         />
                     ))}
                 </div>

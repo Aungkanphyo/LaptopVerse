@@ -27,6 +27,7 @@ import ShippingScreen from "./features/cart/ShippingScreen";
 import ManageOrders from "./pages/admin/ManageOrders";
 import TrackOrder from "./features/orders/pages/TrackOrder";
 import CustomerSupportPage from "./pages/admin/CustomerSupportPage";
+import AdminDashboard from "./pages/admin/AdminDashboard";
 
 const router = createBrowserRouter([
     {
@@ -85,7 +86,7 @@ const router = createBrowserRouter([
         children: [
             {
                 index: true,
-                element: <ProductList />,
+                element: <AdminDashboard />,
             },
             {
                 path: "products",
