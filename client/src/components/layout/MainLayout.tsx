@@ -1,8 +1,10 @@
 import { Outlet, useLocation } from "react-router-dom"
 import Navbar from "./Navbar"
 import { useAppDispatch, useAppSelector } from "@/hooks/redux.hooks";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { initializeCart } from "@/features/cart/cartSlice";
+import { useGetMeQuery, useRefreshTokenMutation } from "@/features/auth/authApiSlice";
+import { logout, setCredentials } from "@/features/auth/authSlice";
 import CompareBar from "@/features/compare/components/CompareBar";
 import FloatingChatWidget from "@/features/chat/components/FloatingChatWidget";
 import OAuthHandler from "../common/OAuthHandler";
@@ -10,9 +12,38 @@ import OAuthHandler from "../common/OAuthHandler";
 const HIDE_NAVBAR_ROUTES = ["/login", "/register", "/verify-email"];
 const MainLayout = () => {
     const dispatch = useAppDispatch();
-    const { user, isAuthenticated } = useAppSelector((state) => state.auth);
+    const { user, accessToken, isAuthenticated } = useAppSelector((state) => state.auth);
     const { pathname } = useLocation();
     const shouldHideNavbar = HIDE_NAVBAR_ROUTES.includes(pathname);
+    const [triggerRefresh] = useRefreshTokenMutation();
+    const hasAttemptedBootstrapRefreshRef = useRef(false);
+
+    // Validate persisted session on mount so stale localStorage auth is refreshed or cleared early.
+    useGetMeQuery(undefined, {
+        skip: !isAuthenticated || !accessToken,
+    });
+
+    useEffect(() => {
+        if (!isAuthenticated || accessToken) {
+            hasAttemptedBootstrapRefreshRef.current = false;
+            return;
+        }
+        if (hasAttemptedBootstrapRefreshRef.current) return;
+        hasAttemptedBootstrapRefreshRef.current = true;
+
+        triggerRefresh()
+            .unwrap()
+            .then((res) => {
+                if (res?.user && res?.accessToken) {
+                    dispatch(setCredentials({ user: res.user, accessToken: res.accessToken }));
+                } else {
+                    dispatch(logout());
+                }
+            })
+            .catch(() => {
+                dispatch(logout());
+            });
+    }, [isAuthenticated, accessToken, triggerRefresh, dispatch]);
 
     useEffect(() => {
         if (isAuthenticated && user) {

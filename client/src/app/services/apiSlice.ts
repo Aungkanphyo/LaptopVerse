@@ -7,7 +7,7 @@ const SKIP_REAUTH_PATHS = [
     '/auth/login',
     '/auth/register',
     '/auth/refresh',
-    '/auth/verify-otp',
+    '/auth/verify-email',
 ];
 
 const getRequestUrl = (args: string | FetchArgs): string =>

@@ -155,6 +155,12 @@ export const authApiSlice = apiSlice.injectEndpoints({
             }),
             invalidatesTags: ['Sessions'],
         }),
+        refreshToken: builder.mutation<{ success: boolean; user: IUser; accessToken: string }, void>({
+            query: () => ({
+                url: '/auth/refresh',
+                method: 'POST',
+            }),
+        }),
         logout: builder.mutation({
             query: () => ({
                 url: '/auth/logout',
@@ -182,5 +188,6 @@ export const {
     useDisable2FAMutation,
     useGetSessionsQuery,
     useRevokeSessionMutation,
+    useRefreshTokenMutation,
     useLogoutMutation,
 } = authApiSlice;
