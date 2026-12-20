@@ -1,4 +1,3 @@
-import { session } from "passport";
 import Order from "../models/order.model";
 import Product from "../models/product.model";
 import User from "../models/user.model";
@@ -12,9 +11,8 @@ export const getAllUsers = async (queryStr: any) => {
         .search(['fullName', 'email']) // Search by fullName and email
         .filter();
 
+    const totalUsers = await features.query.clone().countDocuments();
     const users = await features.sort().paginate().query;
-
-    const totalUsers = await User.countDocuments();
 
     return {
         users,
@@ -32,10 +30,13 @@ export const getAdminStats = async () => {
     // Total Orders Count
     const totalOrders = await Order.countDocuments();
 
-    // Total Revenue (Aggregation သုံးပြီး ပေါင်း)
+    // Total Revenue (Only non-cancelled orders with verified/confirmed payment)
     const revenueStats = await Order.aggregate([
         {
-            $match: { orderStatus: { $ne: 'Cancelled' } }
+            $match: {
+                orderStatus: { $ne: 'Cancelled' },
+                'paymentInfo.status': 'succeeded',
+            }
         },
         {
             $group: {
@@ -63,9 +64,11 @@ export const getSalesStats = async () => {
 
     const salesData = await Order.aggregate([
         {
-            // 7 ရက်အတွင်းက Order တွေကိုပဲ ယူမယ်
+            // Only confirmed, non-cancelled orders within the last 7 days
             $match: {
-                createdAt: { $gte: last7Days }
+                createdAt: { $gte: last7Days },
+                orderStatus: { $ne: 'Cancelled' },
+                'paymentInfo.status': 'succeeded',
             }
         },
         {
@@ -87,6 +90,12 @@ export const getSalesStats = async () => {
  */
 export const getTopSellingProducts = async () => {
     const topProducts = await Order.aggregate([
+        {
+            $match: {
+                orderStatus: { $ne: 'Cancelled' },
+                'paymentInfo.status': 'succeeded',
+            }
+        },
         { $unwind: "$orderItems" }, // Order ထဲက item တစ်ခုချင်းစီကို ခွဲထုတ်တယ်
         {
             
