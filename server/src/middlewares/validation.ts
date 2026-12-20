@@ -53,7 +53,7 @@ export const validate = (
     } catch (error) {
         if (error instanceof ZodError) {
             // Converting errors into a format that is easy for the frontend to understand
-            const errors = error.errors.map((err) => ({
+            const errors = error.issues.map((err) => ({
                 field: err.path.join('.'),
                 message: err.message,
             }));
@@ -78,18 +78,18 @@ export const validate = (
 // Register Schema
 export const registerSchema = z.object({
     fullName: z
-        .string({ required_error: "Full name is required" })
+        .string({ error: "Full name is required" })
         .min(2, "Full name must be at least 2 characters")
         .trim(),
 
     email: z
-        .string({ required_error: "Email is required" })
-        .email("Invalid email format")
+        .string({ error: "Email is required" })
         .trim()
-        .toLowerCase(),
+        .toLowerCase()
+        .pipe(z.email("Invalid email format")),
 
     password: z
-        .string({ required_error: "Password is required" })
+        .string({ error: "Password is required" })
         .min(8, "Password must be at least 8 characters")
         .regex(/[A-Z]/, "Password requires at least one uppercase letter")
         .regex(/[a-z]/, "Password requires at least one lowercase letter")
@@ -100,13 +100,13 @@ export const registerSchema = z.object({
 // Login Schema
 export const loginSchema = z.object({
     email: z
-        .string({ required_error: "Email is required" })
-        .email("Invalid email address")
+        .string({ error: "Email is required" })
         .trim()
-        .toLowerCase(),
+        .toLowerCase()
+        .pipe(z.email("Invalid email address")),
 
     password: z
-        .string({ required_error: "Password is required" })
+        .string({ error: "Password is required" })
         .min(1, "Password is required"),
     // Not checking the password length during login is a security best practice (to prevent user enumeration).
     // However, you must check that the field is required.
@@ -115,22 +115,24 @@ export const loginSchema = z.object({
 // OTP Verification Schema
 export const verifyOtpSchema = z.object({
     email: z
-        .string({ required_error: "Email is required" })
+        .string({ error: "Email is required" })
         .email("Invalid email format")
         .trim()
-        .toLowerCase(),
+        .toLowerCase()
+        .pipe(z.email("Invalid email format")),
     otp: z
-        .string({ required_error: "OTP code is required" })
+        .string({ error: "OTP code is required" })
         .length(6, "OTP must be exactly 6 digits")
 });
 
 // Resend OTP Schema
 export const resendOtpSchema = z.object({
     email: z
-        .string({ required_error: "Email is required" })
+        .string({ error: "Email is required" })
         .email("Invalid email format")
         .trim()
         .toLowerCase()
+        .pipe(z.email("Invalid email format"))
 });
 
 /**
@@ -203,24 +205,24 @@ const parseStringArray = (value: unknown) => {
 export const createProductSchema = z
     .object({
         name: z
-            .string({ required_error: 'Product name is required' })
+            .string({ error: 'Product name is required' })
             .trim()
             .min(2, 'Product name must be at least 2 characters')
             .max(100, 'Product name cannot exceed 100 characters'),
         description: z
-            .string({ required_error: 'Description is required' })
+            .string({ error: 'Description is required' })
             .trim()
             .min(1, 'Description is required'),
         price: z.coerce
-            .number({ invalid_type_error: 'Price must be a valid number' })
+            .number({ error: 'Price must be a valid number' })
             .min(0, 'Price cannot be negative'),
         stock: z.coerce
-            .number({ invalid_type_error: 'Stock must be a valid integer' })
+            .number({ error: 'Stock must be a valid integer' })
             .int('Stock must be an integer')
             .min(0, 'Stock cannot be negative'),
         productType: productTypeEnum.default('laptop'),
-        category: z.string({ required_error: 'Category is required' }).min(1, 'Category is required'),
-        brand: z.string({ required_error: 'Brand is required' }).min(1, 'Brand is required'),
+        category: z.string({ error: 'Category is required' }).min(1, 'Category is required'),
+        brand: z.string({ error: 'Brand is required' }).min(1, 'Brand is required'),
 
         // Laptop fields (validated conditionally below)
         processor: z.string().trim().optional(),
@@ -228,7 +230,7 @@ export const createProductSchema = z
         storage: z.string().trim().optional(),
         screenSize: z.preprocess(
             parseOptionalNumber,
-            z.number({ invalid_type_error: 'Screen size must be a valid number' }).positive().optional()
+            z.number({ error: 'Screen size must be a valid number' }).positive().optional()
         ),
 
         // Accessory / extra specs
@@ -288,7 +290,7 @@ export const updateProductSchema = z.object({
 // Category Schemas
 export const createCategorySchema = z.object({
     name: z
-        .string({ required_error: 'Category name is required' })
+        .string({ error: 'Category name is required' })
         .trim()
         .min(2, 'Category name must be at least 2 characters')
         .max(50, 'Category name cannot exceed 50 characters'),

@@ -3,6 +3,16 @@ import type { RootState } from "../store";
 import { logout, setCredentials } from "@/features/auth/authSlice";
 import type { IUser } from "@/types/auth.types";
 
+const SKIP_REAUTH_PATHS = [
+    '/auth/login',
+    '/auth/register',
+    '/auth/refresh',
+    '/auth/verify-otp',
+];
+
+const getRequestUrl = (args: string | FetchArgs): string =>
+    typeof args === 'string' ? args : args.url;
+
 const baseQuery = fetchBaseQuery({
     baseUrl: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1',
     credentials: 'include',
@@ -16,6 +26,9 @@ const baseQuery = fetchBaseQuery({
     },
 });
 
+// Shared promise mutex to prevent concurrent /auth/refresh race conditions
+let refreshPromise: Promise<boolean> | null = null;
+
 // Added for Silent Refresh Flow: Interceptor to handle 401 errors & token refresh
 const baseQueryWithReauth: BaseQueryFn<
     string | FetchArgs,
@@ -24,23 +37,56 @@ const baseQueryWithReauth: BaseQueryFn<
 > = async (args, api, extraOptions) => {
     let result = await baseQuery(args, api, extraOptions);
 
-    if (result.error && result.error.status === 401) {
-        const refreshResult = await baseQuery(
-            { url: '/auth/refresh', method: 'POST' },
-            api,
-            extraOptions
-        );
+    const requestUrl = getRequestUrl(args);
+    const shouldSkipReauth = SKIP_REAUTH_PATHS.some((path) =>
+        requestUrl.startsWith(path)
+    );
+    const { isAuthenticated, accessToken } = (api.getState() as RootState).auth;
 
-        if (refreshResult.data) {
-            const data = refreshResult.data as { accessToken: string; user: IUser };
+    if (
+        result.error &&
+        result.error.status === 401 &&
+        !shouldSkipReauth &&
+        (isAuthenticated || Boolean(accessToken))
+    ) {
+        if (!refreshPromise) {
+            refreshPromise = (async () => {
+                const refreshResult = await baseQuery(
+                    { url: '/auth/refresh', method: 'POST' },
+                    api,
+                    extraOptions
+                );
 
-            // The new Access Token will be updated in the Redux Store
-            api.dispatch(setCredentials({ user: data.user, accessToken: data.accessToken }));
+                if (refreshResult.data) {
+                    const data = refreshResult.data as {
+                        accessToken?: string;
+                        user?: IUser;
+                    };
+                    const currentUser = (api.getState() as RootState).auth.user;
+                    const nextUser = data.user || currentUser;
 
+                    if (data.accessToken && nextUser) {
+                        api.dispatch(
+                            setCredentials({
+                                user: nextUser,
+                                accessToken: data.accessToken,
+                            })
+                        );
+                        return true;
+                    }
+                }
+
+                // Refresh token expired or invalid -> force logout
+                api.dispatch(logout());
+                return false;
+            })().finally(() => {
+                refreshPromise = null;
+            });
+        }
+        const refreshed = await refreshPromise;
+        if (refreshed) {
+            // Retry original request with the refreshed accessToken
             result = await baseQuery(args, api, extraOptions);
-        } else {
-            // If the refresh token expires, you will be logged out
-            api.dispatch(logout());
         }
     }
 
@@ -49,7 +95,7 @@ const baseQueryWithReauth: BaseQueryFn<
 
 export const apiSlice = createApi({
     reducerPath: 'api',
-    baseQuery: baseQueryWithReauth, // Modified: Replaced baseQuery with baseQueryWithReauth
+    baseQuery: baseQueryWithReauth,
     tagTypes: ['Product', 'Order', 'User', 'Category', 'Brand', 'Guide', 'ContactSettings', 'Inquiries', 'Sessions', 'Chat'],
     endpoints: () => ({}),
 });

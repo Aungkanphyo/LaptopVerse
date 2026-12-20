@@ -62,6 +62,40 @@ export const productApiSlice = apiSlice.injectEndpoints({
         getSingleProduct: builder.query<ISingleProductResponse, string>({
             query: (id) => `/products/${id}`,
             providesTags: (_result, _error, id) => [{ type: 'Product', id }],
+            async onCacheEntryAdded(
+                id,
+                { updateCachedData, cacheDataLoaded, cacheEntryRemoved, getState }
+            ) {
+                const handleStockUpdate = (data: {
+                    products: Array<{ productId: string; newStock: number }>;
+                }) => {
+                    const matched = data.products.find(
+                        (item) => String(item.productId) === String(id)
+                    );
+                    if (!matched) return;
+
+                    updateCachedData((draft) => {
+                        if (draft?.product) {
+                            draft.product.stock = matched.newStock;
+                        }
+                    });
+                };
+
+                try {
+                    await cacheDataLoaded;
+                    const { accessToken, isAuthenticated } = (getState() as RootState).auth;
+                    connectSocket({
+                        token: accessToken ?? undefined,
+                        isAuthenticated,
+                    });
+                    socket.on('stock:updated', handleStockUpdate);
+                } catch (err) {
+                    console.error('Socket Single Product Cache Handler Error:', err);
+                }
+
+                await cacheEntryRemoved;
+                socket.off('stock:updated', handleStockUpdate);
+            },
         }),
 
         createReview: builder.mutation<IReviewResponse, { rating: number; comment: string; productId: string }>({
