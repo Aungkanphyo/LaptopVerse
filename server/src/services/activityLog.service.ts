@@ -12,7 +12,7 @@ export const getActivityLogs = async (page: number = 1, limit: number = 20, filt
     // Parallel Execution with for performance
     const [logs, total] = await Promise.all([
         ActivityLog.find(query)
-            .populate('admin', 'fullName Email')
+            .populate('admin', 'fullName email')
             .sort({ createdAt: -1 })
             .skip(skip)
             .limit(limit)
