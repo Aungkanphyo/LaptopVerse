@@ -16,7 +16,9 @@ import {
     Loader2,
     AlertTriangle,
     Headset,
-    LayoutDashboard
+    LayoutDashboard,
+    Users,
+    History
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -116,6 +118,8 @@ export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: A
         { to: '/admin/transactions', icon: ReceiptIcon, label: 'Transactions' },
         { to: '/admin/support', icon: Headset, label: 'Customer Support', badgeCount: unreadChatCount },
         { to: '/admin/inquiries', icon: MessageSquare, label: 'User Inquiries' },
+        { to: '/admin/users', icon: Users, label: 'Manage Users' },
+        { to: '/admin/activity-logs', icon: History, label: 'Activity Logs' },
         { to: '/admin/brands', icon: Bookmark, label: 'Manage Brands' },
         { to: '/admin/categories', icon: Tags, label: 'Manage Categories' },
         { to: '/admin/payment-settings', icon: Settings, label: 'Payment Settings' },

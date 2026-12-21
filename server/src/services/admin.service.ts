@@ -178,7 +178,7 @@ export const getRecentOrders = async () => {
         .select('user totalPrice orderStatus createdAt'); // Order ကနေလိုတာဘဲယူ
 };
 
-export const updateUserRole = async (targetUserId: string, newRole: 'admin' | 'user', adminId: string) => {
+export const updateUserRole = async (targetUserId: string, newRole: 'admin' | 'manager' | 'user', adminId: string) => {
     return await withTransaction(async (session) => {
         if(targetUserId === adminId) {
             throw new AppError("Action denied: You cannot change your own role.", 400);

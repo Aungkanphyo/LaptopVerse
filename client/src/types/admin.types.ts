@@ -89,3 +89,106 @@ export interface IAnalyticsDashboardResponse {
         salesTrend: IMonthlySalesTrendPoint[];
     };
 }
+
+// ==========================
+// User Management Types
+// ==========================
+
+export type UserRole = 'admin' | 'manager' | 'user';
+export type UserStatus = 'active' | 'banned' | 'deactivated';
+
+export interface IAdminUserRecord {
+    _id: string;
+    fullName: string;
+    email: string;
+    role: UserRole;
+    status: UserStatus;
+    isVerified: boolean;
+    twoFactorEnabled: boolean;
+    googleId?: string;
+    avatar?: {
+        public_id?: string;
+        url?: string;
+    };
+    createdAt: string;
+    updatedAt?: string;
+}
+
+export interface IGetUsersAdminParams {
+    page?: number;
+    limit?: number;
+    keyword?: string;
+    role?: UserRole;
+    status?: UserStatus;
+    sort?: string;
+}
+
+export interface IGetUsersAdminResponse {
+    success: boolean;
+    count: number;
+    totalUsers: number;
+    data: IAdminUserRecord[];
+}
+
+export interface IUpdateUserRoleRequest {
+    id: string;
+    role: UserRole;
+}
+
+export interface IUpdateUserStatusRequest {
+    id: string;
+    status: UserStatus;
+}
+
+export interface IUpdateUserResponse {
+    success: boolean;
+    message: string;
+    data: IAdminUserRecord;
+}
+
+// ==========================
+// Activity Log Types
+// ==========================
+
+export interface IActivityLogAdmin {
+    _id: string;
+    fullName?: string;
+    email?: string;
+}
+
+export interface IActivityLogItem {
+    _id: string;
+    admin: IActivityLogAdmin | string | null;
+    action: string;
+    resource: string;
+    resourceId?: string;
+    details?: Record<string, unknown> | null;
+    ipAddress?: string;
+    userAgent?: string;
+    createdAt: string;
+}
+
+export interface IGetActivityLogsParams {
+    page?: number;
+    limit?: number;
+    action?: string;
+    resource?: string;
+    adminId?: string;
+}
+
+export interface IActivityLogPagination {
+    total: number;
+    page: number;
+    pages: number;
+    hasNextPage: boolean;
+    hasPrevPage: boolean;
+}
+
+export interface IGetActivityLogsResponse {
+    success: boolean;
+    message: string;
+    data: {
+        logs: IActivityLogItem[];
+        pagination: IActivityLogPagination;
+    };
+}

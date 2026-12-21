@@ -28,6 +28,8 @@ import ManageOrders from "./pages/admin/ManageOrders";
 import TrackOrder from "./features/orders/pages/TrackOrder";
 import CustomerSupportPage from "./pages/admin/CustomerSupportPage";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import UserManagement from "./pages/admin/UserManagement";
+import ActivityLogs from "./pages/admin/ActivityLogs";
 
 const router = createBrowserRouter([
     {
@@ -139,6 +141,14 @@ const router = createBrowserRouter([
             {
                 path: "support",
                 element: <CustomerSupportPage />,
+            },
+            {
+                path: "users",
+                element: <UserManagement />,
+            },
+            {
+                path: "activity-logs",
+                element: <ActivityLogs />,
             }
         ]
     }
