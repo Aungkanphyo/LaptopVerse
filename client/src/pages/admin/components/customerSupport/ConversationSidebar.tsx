@@ -20,6 +20,7 @@ interface ConversationSidebarProps {
     activeConversations: IConversation[];
     archivedConversations: IConversation[];
     selectedConvId: string | null;
+    hasSelectedConversation: boolean;
     onlineActorIds: Set<string>;
     isLoading: boolean;
     onSelectConversation: (conv: IConversation) => void;
@@ -33,6 +34,7 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
     activeConversations,
     archivedConversations,
     selectedConvId,
+    hasSelectedConversation,
     onlineActorIds,
     isLoading,
     onSelectConversation,
@@ -62,9 +64,12 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
     }, [viewMode, activeConversations, archivedConversations, searchQuery]);
 
     return (
-        <div className="w-1/3 min-w-70 border-r border-slate-800 flex flex-col">
+        <div
+            className={`${hasSelectedConversation ? 'hidden md:flex' : 'flex'
+                } w-full md:w-1/3 md:min-w-64 md:max-w-80 md:shrink-0 min-h-0 border-r-0 md:border-r border-slate-800 flex-col`}
+        >
             {/* Header & Search */}
-            <div className="p-4 border-b border-slate-800 bg-slate-900/50 space-y-3">
+            <div className="p-3.5 sm:p-4 border-b border-slate-800 bg-slate-900/50 space-y-3">
                 {viewMode === 'archived' ? (
                     <div className="flex items-center justify-between">
                         <button
@@ -83,8 +88,9 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
                         </span>
                     </div>
                 ) : (
-                    <h2 className="font-semibold text-slate-100 flex items-center gap-2">
-                        <Headset className="w-5 h-5 text-blue-500" /> Customer Support Chats
+                    <h2 className="font-semibold text-sm lg:text-base text-slate-100 flex items-center gap-2 min-w-0">
+                        <Headset className="w-5 h-5 text-blue-500 shrink-0" />
+                        <span className="truncate">Customer Support Chats</span>
                     </h2>
                 )}
 
@@ -163,9 +169,9 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
                                 className={`p-4 cursor-pointer hover:bg-slate-800/40 transition ${isSelected ? 'bg-slate-800/80 border-l-4 border-blue-500' : ''
                                     }`}
                             >
-                                <div className="flex justify-between items-start mb-1">
-                                    <span className="font-medium text-xs text-slate-200 flex items-center gap-2">
-                                        <span className="relative inline-flex">
+                                <div className="flex justify-between items-start gap-2 mb-1">
+                                    <span className="font-medium text-xs text-slate-200 flex items-center gap-2 min-w-0 flex-1">
+                                        <span className="relative inline-flex shrink-0">
                                             {isGuest ? (
                                                 <UserX className="w-4 h-4 text-amber-400" />
                                             ) : (
@@ -176,7 +182,7 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
                                                     }`}
                                             />
                                         </span>
-                                        <span className="truncate max-w-36">{displayName}</span>
+                                        <span className="truncate">{displayName}</span>
                                     </span>
 
                                     <span className="text-[10px] text-slate-500 shrink-0">
