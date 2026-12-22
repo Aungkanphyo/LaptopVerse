@@ -89,6 +89,12 @@ const CustomerSupportPage: React.FC = () => {
         }
     };
 
+    const handleBackToList = () => {
+        setSelectedConvId(null);
+        setReplyingTo(null);
+        setEditingMessage(null);
+    };
+
     const handleStatusToggle = async () => {
         if (!selectedConv) return;
         const nextStatus = selectedConv.status === 'active' ? 'archived' : 'active';
@@ -129,61 +135,66 @@ const CustomerSupportPage: React.FC = () => {
     const customerName = selectedConv ? getConversationDisplayName(selectedConv) : 'Customer';
 
     return (
-        <div className="h-[calc(100vh-100px)] flex border border-slate-800 rounded-2xl bg-[#0d111d] overflow-hidden">
-      <ConversationSidebar
-        viewMode={effectiveViewMode}
-        onChangeViewMode={setViewMode}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        activeConversations={activeConversations}
-        archivedConversations={archivedConversations}
-        selectedConvId={selectedConvId}
-        onlineActorIds={onlineActorIds}
-        isLoading={isConvLoading}
-        onSelectConversation={handleSelectConversation}
-      />
-
-      <div className="w-2/3 flex flex-col bg-[#070913]">
-        {selectedConv ? (
-          <>
-            <ChatHeader
-              conversation={selectedConv}
-              isOnline={isSelectedOnline}
-              isUpdatingStatus={isUpdatingStatus}
-              onToggleStatus={handleStatusToggle}
+        <div className="h-[calc(100dvh-100px)] sm:h-[calc(100dvh-116px)] lg:h-[calc(100dvh-132px)] min-h-96 flex border border-slate-800 rounded-2xl bg-[#0d111d] overflow-hidden">
+            <ConversationSidebar
+                viewMode={effectiveViewMode}
+                onChangeViewMode={setViewMode}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                activeConversations={activeConversations}
+                archivedConversations={archivedConversations}
+                selectedConvId={selectedConvId}
+                hasSelectedConversation={Boolean(selectedConv)}
+                onlineActorIds={onlineActorIds}
+                isLoading={isConvLoading}
+                onSelectConversation={handleSelectConversation}
             />
 
-            <MessageList
-              messages={messages}
-              customerName={customerName}
-              isLoading={isMsgLoading}
-              isCustomerTyping={isCustomerTyping}
-              onImageClick={setLightboxImage}
-              onReply={handleStartReply}
-              onEdit={handleStartEdit}
-              onDelete={handleDeleteMessage}
-            />
+            <div
+                className={`${selectedConv ? 'flex' : 'hidden md:flex'
+                    } flex-1 min-w-0 min-h-0 flex-col bg-[#070913]`}
+            >
+                {selectedConv ? (
+                    <>
+                        <ChatHeader
+                            conversation={selectedConv}
+                            isOnline={isSelectedOnline}
+                            isUpdatingStatus={isUpdatingStatus}
+                            onToggleStatus={handleStatusToggle}
+                            onBack={handleBackToList}
+                        />
 
-            <ChatInput
-              key={`${selectedConv._id}-${editingMessage?._id ?? 'compose'}`}
-              conversationId={selectedConv._id}
-              customerName={customerName}
-              replyingTo={replyingTo}
-              editingMessage={editingMessage}
-              onCancelReply={() => setReplyingTo(null)}
-              onCancelEdit={() => setEditingMessage(null)}
-            />
-          </>
-        ) : (
-          <div className="h-full flex flex-col items-center justify-center text-slate-500 gap-2">
-            <Headset className="w-10 h-10 text-slate-700" />
-            <p className="text-xs">Select a conversation to start messaging</p>
-          </div>
-        )}
-      </div>
+                        <MessageList
+                            messages={messages}
+                            customerName={customerName}
+                            isLoading={isMsgLoading}
+                            isCustomerTyping={isCustomerTyping}
+                            onImageClick={setLightboxImage}
+                            onReply={handleStartReply}
+                            onEdit={handleStartEdit}
+                            onDelete={handleDeleteMessage}
+                        />
 
-      <ImageLightbox imageUrl={lightboxImage} onClose={() => setLightboxImage(null)} />
-    </div>
+                        <ChatInput
+                            key={`${selectedConv._id}-${editingMessage?._id ?? 'compose'}`}
+                            conversationId={selectedConv._id}
+                            customerName={customerName}
+                            replyingTo={replyingTo}
+                            editingMessage={editingMessage}
+                            onCancelReply={() => setReplyingTo(null)}
+                            onCancelEdit={() => setEditingMessage(null)}
+                        />
+                    </>
+                ) : (
+                    <div className="h-full flex flex-col items-center justify-center text-slate-500 gap-2 px-4 text-center">
+                        <Headset className="w-10 h-10 text-slate-700" />
+                        <p className="text-xs">Select a conversation to start messaging</p>
+                    </div>
+                )}
+            </div>
+
+            <ImageLightbox imageUrl={lightboxImage} onClose={() => setLightboxImage(null)} />
+        </div>
     );
 };
 

@@ -43,7 +43,7 @@ export const MessageList: React.FC<MessageListProps> = ({
     }
 
     return (
-        <div className="grow p-4 overflow-y-auto space-y-2.5">
+        <div className="grow min-h-0 p-3 sm:p-4 overflow-y-auto space-y-2.5">
             {isLoading ? (
                 <div className="h-full flex items-center justify-center">
                     <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
@@ -138,7 +138,7 @@ export const MessageList: React.FC<MessageListProps> = ({
 
                                 {/* Bubble */}
                                 <div
-                                    className={`max-w-[75%] p-3 rounded-2xl text-xs leading-relaxed ${m.isDeleted
+                                    className={`max-w-[85%] sm:max-w-[75%] min-w-0 p-3 rounded-2xl text-xs leading-relaxed ${m.isDeleted
                                             ? 'bg-slate-900/70 text-slate-500 border border-slate-800/80 italic'
                                             : isAdmin
                                                 ? 'bg-blue-600 text-white rounded-br-none'
@@ -188,7 +188,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                                                     src={m.imageUrl}
                                                     alt="Chat attachment"
                                                     onClick={() => onImageClick(m.imageUrl!)}
-                                                    className="max-h-60 rounded-xl object-cover cursor-pointer mb-2 border border-white/10 hover:opacity-90 transition"
+                                                    className="max-w-full max-h-60 rounded-xl object-cover cursor-pointer mb-2 border border-white/10 hover:opacity-90 transition"
                                                 />
                                             )}
 

@@ -222,7 +222,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
             <form
                 onSubmit={handleSubmit}
-                className="p-3 border-t border-slate-800 bg-slate-900/80 flex items-center gap-2"
+                className="p-2.5 sm:p-3 border-t border-slate-800 bg-slate-900/80 flex items-center gap-1.5 sm:gap-2 shrink-0"
             >
                 {!isEditing && (
                     <>
@@ -237,8 +237,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
                             disabled={isUploadingImage}
-                            className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition disabled:opacity-50"
+                            className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition disabled:opacity-50 shrink-0 cursor-pointer"
                             title="Attach image"
+                            aria-label="Attach image"
                         >
                             <ImagePlus className="w-4 h-4" />
                         </button>
@@ -252,17 +253,18 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                     value={text}
                     onChange={(e) => handleTextChange(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    className="grow bg-slate-800 text-slate-100 text-xs px-3 py-2 rounded-xl border border-slate-700/60 focus:outline-none focus:border-blue-500"
+                    className="grow min-w-0 bg-slate-800 text-slate-100 text-xs px-3 py-2 rounded-xl border border-slate-700/60 focus:outline-none focus:border-blue-500"
                 />
 
                 <button
                     type="submit"
+                    aria-label={isEditing ? 'Save message' : 'Send message'}
                     disabled={
                         isEditing
                             ? !text.trim()
                             : (!text.trim() && !selectedImageFile) || isUploadingImage
                     }
-                    className={`disabled:opacity-50 text-white px-4 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${isEditing
+                    className={`disabled:opacity-50 text-white px-3 sm:px-4 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap ${isEditing
                             ? 'bg-amber-600 hover:bg-amber-500'
                             : 'bg-blue-600 hover:bg-blue-500'
                         }`}
@@ -274,7 +276,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                     ) : (
                         <Send className="w-3.5 h-3.5" />
                     )}
-                    {isEditing ? 'Save' : 'Send'}
+                    <span className="hidden sm:inline">{isEditing ? 'Save' : 'Send'}</span>
                 </button>
             </form>
         </>
