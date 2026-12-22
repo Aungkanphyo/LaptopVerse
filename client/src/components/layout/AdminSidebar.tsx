@@ -18,7 +18,8 @@ import {
     Headset,
     LayoutDashboard,
     Users,
-    History
+    History,
+    X
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -33,7 +34,7 @@ import { Button } from '@/components/ui/button';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux.hooks';
 import { useLogoutMutation } from '@/features/auth/authApiSlice';
 import { logout } from '@/features/auth/authSlice';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface SidebarItemProps {
     to: string;
@@ -42,12 +43,14 @@ interface SidebarItemProps {
     collapsed: boolean;
     active: boolean;
     badgeCount?: number;
+    onClick?: () => void;
 }
 
-const SidebarItem = ({ to, icon: Icon, label, collapsed, active, badgeCount = 0 }: SidebarItemProps) => {
+const SidebarItem = ({ to, icon: Icon, label, collapsed, active, badgeCount = 0, onClick }: SidebarItemProps) => {
     return (
         <Link
             to={to}
+            onClick={onClick}
             className={cn(
                 "flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-200 group font-medium text-sm",
                 active
@@ -86,10 +89,18 @@ const SidebarItem = ({ to, icon: Icon, label, collapsed, active, badgeCount = 0 
 interface AdminSidebarProps {
     collapsed: boolean;
     setCollapsed: (collapsed: boolean) => void;
+    mobileOpen: boolean;
+    setMobileOpen: (open: boolean) => void;
     unreadChatCount?: number;
 }
 
-export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: AdminSidebarProps) => {
+export const AdminSidebar = ({
+    collapsed,
+    setCollapsed,
+    mobileOpen,
+    setMobileOpen,
+    unreadChatCount = 0,
+}: AdminSidebarProps) => {
     const location = useLocation();
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
@@ -98,6 +109,37 @@ export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: A
     const [logoutUser] = useLogoutMutation();
     const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState<boolean>(false);
     const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
+    const isCollapsed = collapsed && !mobileOpen;
+
+    useEffect(() => {
+        if (!mobileOpen) return;
+
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setMobileOpen(false);
+            }
+        };
+
+        const mediaQuery = window.matchMedia('(min-width: 1024px)');
+        const handleBreakpointChange = (event: MediaQueryListEvent) => {
+            if (event.matches) {
+                setMobileOpen(false);
+            }
+        };
+
+        if (mediaQuery.matches) {
+            setMobileOpen(false);
+            return;
+        }
+
+        window.addEventListener('keydown', handleKeyDown);
+        mediaQuery.addEventListener('change', handleBreakpointChange);
+
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            mediaQuery.removeEventListener('change', handleBreakpointChange);
+        };
+    }, [mobileOpen, setMobileOpen]);
 
     const handleConfirmLogout = async () => {
         try {
@@ -131,15 +173,24 @@ export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: A
 
     return (
         <>
+            {mobileOpen && (
+                <div
+                    onClick={() => setMobileOpen(false)}
+                    className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+                    aria-hidden="true"
+                />
+            )}
+
             <aside
                 className={cn(
-                    "fixed left-0 top-0 z-40 h-screen border-r border-slate-800/80 bg-[#0e1322] transition-all duration-300 ease-in-out flex flex-col text-slate-300",
-                    collapsed ? "w-20" : "w-64"
+                    "fixed left-0 top-0 z-50 h-screen border-r border-slate-800/80 bg-[#0e1322] transition-all duration-300 ease-in-out flex flex-col text-slate-300",
+                    mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
+                    collapsed ? "w-64 lg:w-20" : "w-64"
                 )}
             >
                 {/* Logo Section */}
                 <div className="flex h-16 items-center justify-between px-4 border-b border-slate-800/80">
-                    {!collapsed && (
+                    {!isCollapsed && (
                         <Link to="/" className="flex items-center gap-2 font-black text-xl tracking-tight text-white">
                             <div className="size-8 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-[0_0_10px_rgba(37,99,235,0.4)]">
                                 <Laptop className="size-5" />
@@ -147,7 +198,7 @@ export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: A
                             <span className="bg-linear-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">LaptopVerse</span>
                         </Link>
                     )}
-                    {collapsed && (
+                    {isCollapsed && (
                         <Link to="/" className="mx-auto text-blue-500">
                             <Laptop className="size-6" />
                         </Link>
@@ -160,11 +211,20 @@ export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: A
                     >
                         {collapsed ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
                     </Button>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setMobileOpen(false)}
+                        className="lg:hidden text-slate-400 hover:text-white hover:bg-slate-800/60 rounded-xl"
+                        aria-label="Close menu"
+                    >
+                        <X className="size-5" />
+                    </Button>
                 </div>
 
                 {/* Navigation Section */}
                 <div className="flex-1 overflow-y-auto py-6 px-3 space-y-1">
-                    <div className={cn("px-3 mb-3 text-[11px] font-bold uppercase tracking-widest text-slate-500 transition-opacity duration-300", collapsed ? "opacity-0" : "opacity-100")}>
+                    <div className={cn("px-3 mb-3 text-[11px] font-bold uppercase tracking-widest text-slate-500 transition-opacity duration-300", isCollapsed ? "opacity-0" : "opacity-100")}>
                         Main Menu
                     </div>
                     {menuItems.map((item) => (
@@ -173,8 +233,9 @@ export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: A
                             to={item.to}
                             icon={item.icon}
                             label={item.label}
-                            collapsed={collapsed}
+                            collapsed={isCollapsed}
                             badgeCount={item.badgeCount}
+                            onClick={() => setMobileOpen(false)}
                             active={
                                 item.to === '/admin'
                                     ? location.pathname === '/admin' || location.pathname === '/admin/'
@@ -188,14 +249,17 @@ export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: A
                 <div className="p-4 border-t border-slate-800/80 bg-[#070913]/40">
                     <Button
                         variant="ghost"
-                        onClick={() => setIsLogoutDialogOpen(true)}
+                        onClick={() => {
+                            setMobileOpen(false);
+                            setIsLogoutDialogOpen(true);
+                        }}
                         className={cn(
                             "w-full justify-start gap-3 rounded-xl text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 cursor-pointer transition-colors",
-                            collapsed && "px-0 justify-center"
+                            isCollapsed && "px-0 justify-center"
                         )}
                     >
                         <LogOut className="size-5" />
-                        {!collapsed && <span className="font-semibold">Logout</span>}
+                        {!isCollapsed && <span className="font-semibold">Logout</span>}
                     </Button>
                 </div>
             </aside>

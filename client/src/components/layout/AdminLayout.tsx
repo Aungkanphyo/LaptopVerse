@@ -5,10 +5,13 @@ import { Navigate } from "react-router-dom";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { useAdminChatSync } from "@/features/chat/hooks/useAdminChatSync";
+import { Menu } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 const AdminLayout = () => {
     const { user, isAuthenticated } = useAppSelector((s) => s.auth);
     const [collapsed, setCollapsed] = useState(false);
+    const [mobileOpen, setMobileOpen] = useState(false);
 
     const { totalUnreadMessages } = useAdminChatSync();
 
@@ -23,21 +26,36 @@ const AdminLayout = () => {
             <AdminSidebar
                 collapsed={collapsed}
                 setCollapsed={setCollapsed}
+                mobileOpen={mobileOpen}
+                setMobileOpen={setMobileOpen}
                 unreadChatCount={totalUnreadMessages}
             />
 
             {/* Main Content Area */}
             <div className={cn(
-                "flex-1 flex flex-col transition-all duration-300",
+                "flex-1 min-w-0 w-full flex flex-col transition-all duration-300",
                 collapsed ? "lg:ml-20" : "lg:ml-64"
             )}>
-                <header className="h-16 border-b border-slate-800/80 bg-[#0e1322] flex items-center justify-between px-8 sticky top-0 z-30 shadow-sm">
-                    <div className="flex items-center gap-4">
-                        <h2 className="text-sm font-semibold text-slate-400">Admin Dashboard</h2>
+                <header className="h-16 border-b border-slate-800/80 bg-[#0e1322] flex items-center justify-between px-4 sm:px-6 lg:px-8 sticky top-0 z-30 shadow-sm">
+                    <div className="flex items-center gap-3">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setMobileOpen(true)}
+                            className="lg:hidden text-slate-300 hover:text-white hover:bg-slate-800/60 rounded-xl"
+                            aria-label="Open menu"
+                            aria-expanded={mobileOpen}
+                        >
+                            <Menu className="size-5" />
+                        </Button>
+
+                        <h2 className="text-sm font-semibold text-slate-400 truncate">
+                            Admin Dashboard
+                        </h2>
                     </div>
                     <div className="flex items-center gap-4">
                         <Link to="/admin/profile" className="flex items-center gap-3 hover:opacity-80 transition-opacity">
-                            <div className="flex flex-col items-end">
+                            <div className="hidden sm:flex flex-col items-end">
                                 <span className="text-sm font-bold text-white">{user.fullName}</span>
                                 <span className="text-xs text-slate-400 capitalize">{user.role}</span>
                             </div>
@@ -52,7 +70,7 @@ const AdminLayout = () => {
                     </div>
                 </header>
 
-                <main className="p-8">
+                <main className="p-4 sm:p-6 lg:p-8 flex-1">
                     <Outlet />
                 </main>
             </div>
