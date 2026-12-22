@@ -17,15 +17,10 @@ import { RejectReasonModal } from "./components/transactionVerification/RejectRe
 import { SlipImageModal } from "./components/transactionVerification/SlipImageModal";
 import { OrderDetailModal } from "./components/transactionVerification/OrderDetailModal";
 import type { IAdminOrder } from "@/types/order.types";
-
-// Helper for extracting API error messages
-const getErrorMessage = (error: unknown): string => {
-    const err = error as { data?: { message?: string } };
-    return err?.data?.message || "Something went wrong. Please try again.";
-};
+import { getApiErrorMessage } from "@/utils/errorHelpers";
 
 const TransactionVerification = () => {
-    const { data, isLoading, isError } = useGetAllOrdersAdminQuery();
+    const { data, isLoading, isError, error } = useGetAllOrdersAdminQuery();
     const [verifyPayment] = useVerifyPaymentMutation();
 
     // Specific Order Processing Tracker
@@ -76,7 +71,7 @@ const TransactionVerification = () => {
                 await verifyPayment({ id: orderId, paymentStatus: "succeeded" }).unwrap();
                 toast.success("Payment verified and approved successfully!");
             } catch (err: unknown) {
-                toast.error(getErrorMessage(err));
+                toast.error(getApiErrorMessage(err, "Something went wrong. Please try again."));
             } finally {
                 setVerifyingOrderId(null);
             }
@@ -105,7 +100,7 @@ const TransactionVerification = () => {
             setSelectedOrderForReject(null);
             setRejectionReason("");
         } catch (err: unknown) {
-            toast.error(getErrorMessage(err));
+            toast.error(getApiErrorMessage(err, "Something went wrong. Please try again."));
         } finally {
             setVerifyingOrderId(null);
         }
@@ -131,7 +126,9 @@ const TransactionVerification = () => {
         return (
             <div className="p-12 text-center text-rose-400 flex flex-col items-center gap-3 bg-slate-900/50 rounded-2xl border border-slate-800">
                 <AlertCircle className="size-10" />
-                <p className="text-base font-medium">Failed to load transaction data. Please try again.</p>
+                <p className="text-base font-medium">
+                    {getApiErrorMessage(error, "Failed to load transaction data. Please try again.")}
+                </p>
             </div>
         );
     }

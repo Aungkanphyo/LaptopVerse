@@ -102,7 +102,7 @@ export const newOrder = asyncHandler(async (req: Request, res: Response, next: N
 /**
  * @desc Get Single Order Details
  * @route GET /api/v1/orders/:id
- * @access Private (User/Admin)
+ * @access Private (User/Admin/Manager)
  */
 export const getSingleOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const order = await orderService.getSingleOrderService(
@@ -131,11 +131,11 @@ export const myOrders = asyncHandler(async (req: Request, res: Response, next: N
     });
 });
 
-// Admin Controller function
+// Admin / Manager Controller functions
 /**
  * @desc Get All Orders
  * @route GET /api/v1/orders/admin/all
- * @access Private (Admin)
+ * @access Private (Admin/Manager)
  */
 export const getAllOrders = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const page = typeof req.query.page === "string" ? parseInt(req.query.page, 10) : NaN;
@@ -161,7 +161,7 @@ export const getAllOrders = asyncHandler(async (req: Request, res: Response, nex
 /**
  * @desc Update Order Status (Processing -> Shipped -> Delivered / Cancelled)
  * @route PUT /api/v1/orders/admin/:id
- * @access Private (Admin)
+ * @access Private (Admin/Manager)
  */
 export const updateOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const { status, courierName, trackingNumber, cancellationReason } = req.body ?? {};
@@ -181,9 +181,9 @@ export const updateOrder = asyncHandler(async (req: Request, res: Response, next
 });
 
 /**
- * @desc    Verify Payment Status (Admin) & Send Email Notification
+ * @desc    Verify Payment Status (Admin/Manager) & Send Email Notification
  * @route   PUT /api/v1/orders/admin/:id/verify-payment
- * @access  Private (Admin)
+ * @access  Private (Admin/Manager)
  */
 // Admin Payment Verification Endpoint
 export const verifyPayment = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {

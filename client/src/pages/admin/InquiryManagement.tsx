@@ -14,14 +14,18 @@ import {
     Eye,
     Loader2,
     Send,
+    AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { IInquiry, InquiryStatus } from "@/types/inquiry.types";
 import Pagination from "@/components/common/Pagination";
+import { useAppSelector } from "@/hooks/redux.hooks";
+import { getApiErrorMessage } from "@/utils/errorHelpers";
 
 const InquiryManagement = () => {
+    const isAdmin = useAppSelector((s) => s.auth.user?.role === "admin");
     const [page, setPage] = useState(1);
     const [statusFilter, setStatusFilter] = useState<InquiryStatus | "all">("all");
     const [searchTerm, setSearchTerm] = useState("");
@@ -29,12 +33,17 @@ const InquiryManagement = () => {
     const [adminNotes, setAdminNotes] = useState("");
     const [replyText, setReplyText] = useState("");
 
-    const { data, isLoading } = useGetInquiriesAdminQuery({
+    const { data, isLoading, isError, error } = useGetInquiriesAdminQuery({
         page,
         limit: 10,
         status: statusFilter,
         search: searchTerm,
     });
+
+    const loadErrorMessage = getApiErrorMessage(
+        error,
+        "Failed to load inquiries. Please try again."
+    );
 
     const [updateStatus, { isLoading: isUpdating }] = useUpdateInquiryStatusAdminMutation();
     const [replyInquiry, { isLoading: isSendingReply }] = useReplyInquiryAdminMutation();
@@ -155,6 +164,11 @@ const InquiryManagement = () => {
                     <div className="flex items-center justify-center p-12 text-slate-400">
                         <Loader2 className="size-6 animate-spin text-blue-500 mr-2" /> Loading inquiries...
                     </div>
+                ) : isError ? (
+                    <div className="p-12 text-center text-rose-400 flex flex-col items-center gap-3">
+                        <AlertCircle className="size-8" />
+                        <p className="text-sm font-medium">{loadErrorMessage}</p>
+                    </div>
                 ) : data?.data.length === 0 ? (
                     <div className="p-12 text-center text-slate-500 text-sm">No inquiries found.</div>
                 ) : (
@@ -183,9 +197,11 @@ const InquiryManagement = () => {
                                             <Button variant="ghost" size="icon" onClick={() => handleOpenDetail(inquiry)} className="hover:bg-blue-500/10 text-blue-400">
                                                 <Eye className="size-4" />
                                             </Button>
-                                            <Button variant="ghost" size="icon" onClick={() => handleDelete(inquiry._id)} className="hover:bg-rose-500/10 text-rose-400">
-                                                <Trash2 className="size-4" />
-                                            </Button>
+                                            {isAdmin && (
+                                                <Button variant="ghost" size="icon" onClick={() => handleDelete(inquiry._id)} className="hover:bg-rose-500/10 text-rose-400">
+                                                    <Trash2 className="size-4" />
+                                                </Button>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

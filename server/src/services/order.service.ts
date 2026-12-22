@@ -502,9 +502,9 @@ export const getSingleOrderService = async (
 
     // Authorization check
     const isOwner = Boolean(orderOwnerId && currentUserId && orderOwnerId === currentUserId);
-    const isAdmin = currentUserRole === 'admin';
+    const isAdminOrManager = currentUserRole === 'admin' || currentUserRole === 'manager';
 
-    if (!isOwner && !isAdmin) {
+    if (!isOwner && !isAdminOrManager) {
         throw new AppError('You are not authorized to view this order details.', 403);
     }
 
