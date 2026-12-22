@@ -173,7 +173,7 @@ const ManageOrders = () => {
                                 size="sm"
                                 onClick={() => handleStatusFilter(status)}
                                 className={`capitalize transition-all rounded-xl ${filterStatus === status
-                                    ? "bg-purple-600 text-white hover:bg-purple-500"
+                                    ? "bg-blue-600 text-white hover:bg-blue-500 shadow-sm shadow-blue-900/40"
                                     : "border-slate-800 bg-slate-950/60 text-slate-400 hover:text-white hover:bg-slate-800"
                                     }`}
                             >
