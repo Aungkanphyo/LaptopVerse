@@ -17,6 +17,8 @@ import { useSearchParams } from "react-router-dom";
 import Pagination from "@/components/common/Pagination";
 import type { IAdminOrder, OrderStatus } from "@/types/order.types";
 
+import { getApiErrorMessage } from "@/utils/errorHelpers";
+
 const ManageOrders = () => {
     // URL Query Search Parameters State
     const [searchParams, setSearchParams] = useSearchParams();
@@ -26,7 +28,7 @@ const ManageOrders = () => {
     const filterStatus = searchParams.get("status") || "all";
 
     // RTK Query Server-side Fetching with Parameters
-    const { data, isLoading, isFetching, isError } = useGetAllOrdersAdminQuery({
+    const { data, isLoading, isFetching, isError, error } = useGetAllOrdersAdminQuery({
         page,
         limit,
         keyword,
@@ -117,7 +119,9 @@ const ManageOrders = () => {
         return (
             <div className="p-12 text-center text-rose-400 flex flex-col items-center gap-3 bg-slate-900/50 rounded-2xl border border-slate-800 max-w-7xl mx-auto mt-6">
                 <AlertCircle className="size-10" />
-                <p className="text-base font-medium">Failed to load orders data. Please try again.</p>
+                <p className="text-base font-medium">
+                    {getApiErrorMessage(error, "Failed to load orders data. Please try again.")}
+                </p>
             </div>
         );
     }

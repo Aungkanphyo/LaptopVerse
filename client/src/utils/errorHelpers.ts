@@ -16,3 +16,19 @@ export function isErrorWithMessage(
     typeof (error as Record<string, unknown>).message === "string"
   );
 }
+
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (isFetchBaseQueryError(error)) {
+    if (
+      typeof error.data === "object" &&
+      error.data !== null &&
+      "message" in error.data &&
+      typeof (error.data as { message?: unknown }).message === "string"
+    ) {
+      return (error.data as { message: string }).message;
+    }
+  } else if (isErrorWithMessage(error)) {
+    return error.message;
+  }
+  return fallback;
+}

@@ -11,15 +11,15 @@ router.route('/new').post(optionalAuth, upload.single('slipFile'), newOrder); //
 router.route('/track').post(trackOrderLimiter, trackOrder); // Public Order Tracking Endpoint
 router.route('/my/orders').get(protect, myOrders); // GET /api/v1/orders/my/orders
 
-// Admin Routes
-router.route('/admin/all').get(protect, authorize('admin'), getAllOrders); // GET /api/v1/orders/admin/all
+// Admin / Manager Routes
+router.route('/admin/all').get(protect, authorize('admin', 'manager'), getAllOrders); // GET /api/v1/orders/admin/all
 
-// Payment verification admin route
-router.route('/admin/:id/verify-payment').put(protect, authorize('admin'), verifyPayment);
+// Payment verification route (Admin / Manager)
+router.route('/admin/:id/verify-payment').put(protect, authorize('admin', 'manager'), verifyPayment);
 
 router
     .route('/admin/:id')
-    .put(protect, authorize('admin'), updateOrder);   // PUT /api/v1/orders/admin/:id (Update Status)
+    .put(protect, authorize('admin', 'manager'), updateOrder);   // PUT /api/v1/orders/admin/:id (Update Status)
 
 router.route('/:id').get(protect, getSingleOrder); // GET /api/v1/orders/:id
 export default router;

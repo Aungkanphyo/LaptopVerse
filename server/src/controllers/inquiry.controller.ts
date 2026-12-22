@@ -27,7 +27,7 @@ export const createInquiry = asyncHandler(async (req: Request, res: Response) =>
   });
 });
 
-// @desc    Get paginated inquiries with status filter and search (Admin)
+// @desc    Get paginated inquiries with status filter and search (Admin/Manager)
 // @route   GET /api/v1/inquiries
 export const getInquiries = asyncHandler(async (req: Request, res: Response) => {
   const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
@@ -74,7 +74,7 @@ export const getInquiries = asyncHandler(async (req: Request, res: Response) => 
   });
 });
 
-// @desc    Update inquiry status or admin notes (Admin)
+// @desc    Update inquiry status or admin notes (Admin/Manager)
 // @route   PATCH /api/v1/inquiries/:id
 export const updateInquiryStatus = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
@@ -104,7 +104,7 @@ export const updateInquiryStatus = asyncHandler(async (req: Request, res: Respon
   });
 });
 
-// @desc    Send email reply to user inquiry
+// @desc    Send email reply to user inquiry (Admin/Manager)
 // @route   POST /api/v1/inquiries/:id/reply
 export const replyInquiry = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;

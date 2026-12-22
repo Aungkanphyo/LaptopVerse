@@ -13,12 +13,12 @@ const router = Router();
 // Public route for form submission
 router.post('/', createInquiry);
 
-// Protected Admin routes
-router.use(protect, authorize('admin'));
+// Protected Admin / Manager routes
+router.use(protect, authorize('admin', 'manager'));
 
 router.get('/', getInquiries);
 router.patch('/:id', updateInquiryStatus);
 router.post('/:id/reply', replyInquiry);
-router.delete('/:id', deleteInquiry);
+router.delete('/:id', authorize('admin'), deleteInquiry);
 
 export default router;
