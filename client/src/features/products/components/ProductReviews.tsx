@@ -34,7 +34,7 @@ const ProductReviews = ({ product }: { product: IProduct }) => {
             <div className="lg:col-span-1">
                 {user ? (
                     <div className="sticky top-24">
-                        <ReviewForm productId={product._id} />
+                        <ReviewForm key={product._id} productId={product._id} productType={product.productType} />
                     </div>
                 ) : (
                     // show not login

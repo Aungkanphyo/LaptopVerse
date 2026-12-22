@@ -7,7 +7,7 @@ interface ImageGalleryProps {
 };
 
 const ImageGallery = ({ images }: ImageGalleryProps) => {
-    const [selectedImage, setSelectedImage] = useState(images[0]);
+    const [selectedIndex, setSelectedIndex] = useState(0);
 
     if (!images || images.length === 0) {
         return (
@@ -16,11 +16,15 @@ const ImageGallery = ({ images }: ImageGalleryProps) => {
             </div>
         );
     }
+
+    const safeIndex = selectedIndex < images.length ? selectedIndex : 0;
+    const activeImage = images[safeIndex];
+
     return (
         <div className="flex flex-col gap-4">
             {/* Main image Stage */}
             <div className="relative aspect-square bg-white rounded-3xl overflow-hidden border border-gray-100 shadow-sm group">
-                <img src={selectedImage.url} alt="Product stage" className="w-full h-full object-contain p-8 transition-all duration-500 ease-in-out group-hover:scale-110" />
+                <img src={activeImage.url} alt="Product stage" className="w-full h-full object-contain p-8 transition-all duration-500 ease-in-out group-hover:scale-110" />
             </div>
 
             {/* Thumbnail list */}
@@ -28,11 +32,11 @@ const ImageGallery = ({ images }: ImageGalleryProps) => {
                 {images.map((img, index) => (
                     <button
                         key={img.public_id || index}
-                        onClick={() => setSelectedImage(img)}
-                        onMouseEnter={() => setSelectedImage(img)}
+                        onClick={() => setSelectedIndex(index)}
+                        onMouseEnter={() => setSelectedIndex(index)}
                         className={cn(
                             "relative size-20 rounded-xl overflow-hidden border-2 transition-all bg-white p-1",
-                            selectedImage.public_id === img.public_id
+                            safeIndex === index
                             ? "border-blue-500 ring-2 ring-blue-100"
                             : "border-gray-100 hover:border-blue-300"
                         )}

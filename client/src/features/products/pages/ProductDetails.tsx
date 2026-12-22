@@ -47,7 +47,7 @@ const ProductDetails = () => {
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
                 <div className="lg:sticky lg:top-24">
-                    <ImageGallery images={product.images} />
+                    <ImageGallery key={product._id} images={product.images} />
                 </div>
 
                 <div className="space-y-8">
