@@ -8,9 +8,11 @@ import {
 import { Plus, Edit2, Trash2, BookOpen, Clock, Loader2, Eye, EyeOff, ChevronRight, ChevronLeft } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { useAppSelector } from "@/hooks/redux.hooks";
 import GuideFormModal from "./components/GuideFormModal";
 
 const GuideManagement = () => {
+    const isAdmin = useAppSelector((s) => s.auth.user?.role === "admin");
     const [statusFilter, setStatusFilter] = useState<"all" | "drafts" | "published">("all");
     const [page, setPage] = useState<number>(1);
     const limit = 10;
@@ -206,14 +208,16 @@ const GuideManagement = () => {
                                                 >
                                                     <Edit2 className="size-4" />
                                                 </button>
-                                                <button
-                                                    onClick={() => handleDelete(guide._id, guide.title)}
-                                                    disabled={isDeleting}
-                                                    className="p-2 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors"
-                                                    title="Delete Guide"
-                                                >
-                                                    <Trash2 className="size-4" />
-                                                </button>
+                                                {isAdmin && (
+                                                    <button
+                                                        onClick={() => handleDelete(guide._id, guide.title)}
+                                                        disabled={isDeleting}
+                                                        className="p-2 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors"
+                                                        title="Delete Guide"
+                                                    >
+                                                        <Trash2 className="size-4" />
+                                                    </button>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>

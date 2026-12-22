@@ -7,7 +7,10 @@ import { withTransaction } from "../utils/transaction.util";
 import { createLog } from "./logger.service";
 
 export const getAllUsers = async (queryStr: any) => {
-    const features = new APIFeatures(User.find(), queryStr)
+    const features = new APIFeatures(
+        User.find().select('-password -verificationOTP -otpExpires -resetPasswordToken -resetPasswordExpire -twoFactorSecret -lastUsed2FAToken'),
+        queryStr
+    )
         .search(['fullName', 'email']) // Search by fullName and email
         .filter();
 
@@ -178,14 +181,23 @@ export const getRecentOrders = async () => {
         .select('user totalPrice orderStatus createdAt'); // Order ကနေလိုတာဘဲယူ
 };
 
-export const updateUserRole = async (targetUserId: string, newRole: 'admin' | 'manager' | 'user', adminId: string) => {
+export const updateUserRole = async (
+    targetUserId: string,
+    newRole: 'admin' | 'manager' | 'user',
+    adminId: string,
+    actorRole?: string
+) => {
+    if (actorRole !== 'admin') {
+        throw new AppError("Action denied: Only admins can update user roles.", 403);
+    }
+
     return await withTransaction(async (session) => {
-        if(targetUserId === adminId) {
+        if (targetUserId === adminId) {
             throw new AppError("Action denied: You cannot change your own role.", 400);
         }
 
         const user = await User.findById(targetUserId).session(session);
-        if(!user) throw new AppError('User not found.', 404);
+        if (!user) throw new AppError('User not found.', 404);
 
         const oldRole = user.role;
 
@@ -208,29 +220,44 @@ export const updateUserRole = async (targetUserId: string, newRole: 'admin' | 'm
     });
 };
 
-export const updateUserStatus = async (targetUserId: string, newStatus: string, adminId: string) => {
+export const updateUserStatus = async (
+    targetUserId: string,
+    newStatus: 'active' | 'banned' | 'deactivated',
+    adminId: string,
+    actorRole?: string
+) => {
+    if (actorRole !== 'admin') {
+        throw new AppError("Action denied: Only admins can update user status.", 403);
+    }
+
     return await withTransaction(async (session) => {
-        if(targetUserId === adminId) {
+        if (targetUserId === adminId) {
             throw new AppError("Action denied: You cannot ban or deactivate your own account.", 400);
         }
 
         const user = await User.findById(targetUserId).session(session);
-        if(!user) throw new AppError('User not found.', 404);
+        if (!user) throw new AppError('User not found.', 404);
 
         const oldStatus = user.status;
-        user.status = newStatus as any;
+        user.status = newStatus;
         await user.save({ session });
 
-        const logAction = newStatus === 'banned' ? 'BAN_USER' : 'ACTIVATE_USER';
+        const logAction =
+            newStatus === 'banned'
+                ? 'BAN_USER'
+                : newStatus === 'deactivated'
+                  ? 'DEACTIVATE_USER'
+                  : 'ACTIVATE_USER';
 
         await createLog({
             admin: adminId,
             action: logAction,
             resource: "User",
             resourceId: targetUserId,
-            details: { 
-                previousStatus: oldStatus, 
-                currentStatus: newStatus 
+            details: {
+                previousStatus: oldStatus,
+                currentStatus: newStatus,
+                targetEmail: user.email
             }
         }, session);
 

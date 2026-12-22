@@ -7,7 +7,15 @@ import * as activityLogController from "../controllers/activityLog.controller";
 import { exportLimiter } from '../middlewares/rateLimiter.middleware';
 import * as categoryController from "../controllers/category.controller";
 import * as brandController from "../controllers/brand.controller";
-import { createCategorySchema, manualPaymentSettingsSchema, updateCategorySchema, validate, ValidationSource } from "../middlewares/validation";
+import {
+    createCategorySchema,
+    manualPaymentSettingsSchema,
+    updateCategorySchema,
+    updateUserRoleSchema,
+    updateUserStatusSchema,
+    validate,
+    ValidationSource,
+} from "../middlewares/validation";
 import { getManualPaymentSettingsAdmin, updateManualPaymentSettingsAdmin } from "../controllers/manualPaymentSettings.controller";
 import * as guideController from "../controllers/guide.controller";
 import * as contactSettingsController from "../controllers/contactSettings.controller"
@@ -21,11 +29,21 @@ router.use(protect, authorize('admin', 'manager'), auditLogger); // Apply middle
 router.get('/dashboard-stats', getDashboardOverview);
 
 // GET /api/v1/admin/users
-router.get('/users', getAllUsersList);
+router.get('/users', authorize('admin'), getAllUsersList);
 
-// User Management Routes
-router.put('/users/:id/role', updateUserRole);
-router.put('/users/:id/status', updateUserStatus);
+// User Management Routes (Admin Only)
+router.put(
+    '/users/:id/role',
+    authorize('admin'),
+    validate(updateUserRoleSchema, ValidationSource.BODY),
+    updateUserRole
+);
+router.put(
+    '/users/:id/status',
+    authorize('admin'),
+    validate(updateUserStatusSchema, ValidationSource.BODY),
+    updateUserStatus
+);
 
 // Analytics & Reporting
 router.get('/analytics/dashboard', analyticsController.getDashboardOverview);
@@ -33,12 +51,17 @@ router.get('/analytics/dashboard', analyticsController.getDashboardOverview);
 // CSV Export Route
 router.get('/analytics/export-orders', exportLimiter, analyticsController.exportOrderReport);
 
-// Activity Logs (Audit Trail)
-router.get('/activity-logs', activityLogController.getActivityLogs); // Get activity logs with filtering and pagination
+// Activity Logs (Audit Trail - Admin Only)
+router.get('/activity-logs', authorize('admin'), activityLogController.getActivityLogs); // Get activity logs with filtering and pagination
 
-// Manual Payment Settings (KPay / AYA Pay / Wave / etc.)
-router.get('/manual-payment', getManualPaymentSettingsAdmin);
-router.put('/manual-payment', validate(manualPaymentSettingsSchema), updateManualPaymentSettingsAdmin);
+// Manual Payment Settings (KPay / AYA Pay / Wave / etc. - Admin Only)
+router.get('/manual-payment', authorize('admin'), getManualPaymentSettingsAdmin);
+router.put(
+    '/manual-payment',
+    authorize('admin'),
+    validate(manualPaymentSettingsSchema),
+    updateManualPaymentSettingsAdmin
+);
 
 // Category Routes
 router.get('/categories', categoryController.getAllCategoriesAdmin);
@@ -56,10 +79,10 @@ router.patch('/brands/:id/toggle-status', brandController.toggleBrandStatus);
 router.get("/guides", guideController.getAllGuidesAdmin);
 router.post("/guides", guideController.createGuide);
 router.put("/guides/:id", guideController.updateGuide);
-router.delete("/guides/:id", guideController.deleteGuide);
+router.delete("/guides/:id", authorize('admin'), guideController.deleteGuide);
 
-// Contact Settings Route
-router.get("/contact-settings", contactSettingsController.getContactSettings);
-router.put("/contact-settings", contactSettingsController.updateContactSettingsAdmin);
+// Contact Settings Route (Admin Only)
+router.get("/contact-settings", authorize('admin'), contactSettingsController.getContactSettings);
+router.put("/contact-settings", authorize('admin'), contactSettingsController.updateContactSettingsAdmin);
 
 export default router;

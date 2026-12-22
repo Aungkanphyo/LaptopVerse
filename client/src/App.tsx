@@ -30,6 +30,7 @@ import CustomerSupportPage from "./pages/admin/CustomerSupportPage";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import UserManagement from "./pages/admin/UserManagement";
 import ActivityLogs from "./pages/admin/ActivityLogs";
+import AdminOnlyRoute from "./components/layout/AdminOnlyRoute";
 
 const router = createBrowserRouter([
     {
@@ -123,16 +124,8 @@ const router = createBrowserRouter([
                 element: <CategoryList />,
             },
             {
-                path: "payment-settings",
-                element: <ManualPaymentSettings />,
-            },
-            {
                 path: "guides",
                 element: <GuideManagement />,
-            },
-            {
-                path: "contact-settings",
-                element: <ContactSettingsPage />,
             },
             {
                 path: "profile",
@@ -143,13 +136,26 @@ const router = createBrowserRouter([
                 element: <CustomerSupportPage />,
             },
             {
-                path: "users",
-                element: <UserManagement />,
+                element: <AdminOnlyRoute />,
+                children: [
+                    {
+                        path: "users",
+                        element: <UserManagement />,
+                    },
+                    {
+                        path: "activity-logs",
+                        element: <ActivityLogs />,
+                    },
+                    {
+                        path: "payment-settings",
+                        element: <ManualPaymentSettings />,
+                    },
+                    {
+                        path: "contact-settings",
+                        element: <ContactSettingsPage />,
+                    },
+                ],
             },
-            {
-                path: "activity-logs",
-                element: <ActivityLogs />,
-            }
         ]
     }
 ]);

@@ -30,7 +30,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { useAppDispatch } from '@/hooks/redux.hooks';
+import { useAppDispatch, useAppSelector } from '@/hooks/redux.hooks';
 import { useLogoutMutation } from '@/features/auth/authApiSlice';
 import { logout } from '@/features/auth/authSlice';
 import { useState } from 'react';
@@ -93,6 +93,8 @@ export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: A
     const location = useLocation();
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
+    const userRole = useAppSelector((s) => s.auth.user?.role);
+    const isAdmin = userRole === 'admin';
     const [logoutUser] = useLogoutMutation();
     const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState<boolean>(false);
     const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
@@ -118,14 +120,14 @@ export const AdminSidebar = ({ collapsed, setCollapsed, unreadChatCount = 0 }: A
         { to: '/admin/transactions', icon: ReceiptIcon, label: 'Transactions' },
         { to: '/admin/support', icon: Headset, label: 'Customer Support', badgeCount: unreadChatCount },
         { to: '/admin/inquiries', icon: MessageSquare, label: 'User Inquiries' },
-        { to: '/admin/users', icon: Users, label: 'Manage Users' },
-        { to: '/admin/activity-logs', icon: History, label: 'Activity Logs' },
+        { to: '/admin/users', icon: Users, label: 'Manage Users', adminOnly: true },
+        { to: '/admin/activity-logs', icon: History, label: 'Activity Logs', adminOnly: true },
         { to: '/admin/brands', icon: Bookmark, label: 'Manage Brands' },
         { to: '/admin/categories', icon: Tags, label: 'Manage Categories' },
-        { to: '/admin/payment-settings', icon: Settings, label: 'Payment Settings' },
+        { to: '/admin/payment-settings', icon: Settings, label: 'Payment Settings', adminOnly: true },
         { to: '/admin/guides', icon: BookOpen, label: 'Manage Buying Guides' },
-        { to: '/admin/contact-settings', icon: Phone, label: 'Contact Settings' },
-    ];
+        { to: '/admin/contact-settings', icon: Phone, label: 'Contact Settings', adminOnly: true },
+    ].filter((item) => !item.adminOnly || isAdmin);
 
     return (
         <>
