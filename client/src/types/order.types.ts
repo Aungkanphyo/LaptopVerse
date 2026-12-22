@@ -85,6 +85,8 @@ export interface IUpdateOrderStatusRequest {
     cancellationReason?: string;
 }
 
+export type PaymentMethodFilter = 'all' | 'cod' | 'online';
+
 // Get All Orders Admin Query Parameters
 export interface IGetAllOrdersAdminParams {
     page?: number;
@@ -92,6 +94,7 @@ export interface IGetAllOrdersAdminParams {
     keyword?: string;
     status?: string;
     paymentStatus?: string;
+    paymentMethod?: PaymentMethodFilter;
 }
 
 // Paginated Response Interface

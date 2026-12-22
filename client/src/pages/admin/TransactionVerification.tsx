@@ -16,19 +16,22 @@ import { TransactionCard } from "./components/transactionVerification/Transactio
 import { RejectReasonModal } from "./components/transactionVerification/RejectReasonModal";
 import { SlipImageModal } from "./components/transactionVerification/SlipImageModal";
 import { OrderDetailModal } from "./components/transactionVerification/OrderDetailModal";
-import type { IAdminOrder } from "@/types/order.types";
+import type { IAdminOrder, PaymentMethodFilter } from "@/types/order.types";
 import { getApiErrorMessage } from "@/utils/errorHelpers";
 
 const TransactionVerification = () => {
-    const { data, isLoading, isError, error } = useGetAllOrdersAdminQuery();
+    // State Management
+    const [searchTerm, setSearchTerm] = useState("");
+    const [filterStatus, setFilterStatus] = useState<FilterStatusType>("pending");
+    const [paymentMethod, setPaymentMethod] = useState<PaymentMethodFilter>("all");
+
+    const { data, isLoading, isFetching, isError, error } = useGetAllOrdersAdminQuery(
+        paymentMethod === "all" ? undefined : { paymentMethod }
+    );
     const [verifyPayment] = useVerifyPaymentMutation();
 
     // Specific Order Processing Tracker
     const [verifyingOrderId, setVerifyingOrderId] = useState<string | null>(null);
-
-    // State Management
-    const [searchTerm, setSearchTerm] = useState("");
-    const [filterStatus, setFilterStatus] = useState<FilterStatusType>("pending");
 
     const [selectedOrderForReject, setSelectedOrderForReject] = useState<IAdminOrder | null>(null);
     const [rejectionReason, setRejectionReason] = useState("");
@@ -147,9 +150,16 @@ const TransactionVerification = () => {
                 onSearchChange={setSearchTerm}
                 filterStatus={filterStatus}
                 onFilterChange={setFilterStatus}
+                paymentMethod={paymentMethod}
+                onPaymentMethodChange={setPaymentMethod}
             />
 
-            {filteredOrders.length === 0 ? (
+            {isFetching ? (
+                <div className="space-y-4">
+                    <Skeleton className="h-44 w-full bg-slate-800/60 rounded-2xl animate-pulse" />
+                    <Skeleton className="h-44 w-full bg-slate-800/60 rounded-2xl animate-pulse" />
+                </div>
+            ) : filteredOrders.length === 0 ? (
                 <Card className="p-12 text-center text-slate-400 bg-slate-900/40 border-slate-800 rounded-2xl">
                     <CreditCard className="size-12 mx-auto mb-3 text-slate-600" />
                     <p className="text-lg font-semibold text-slate-200">No transactions found</p>
