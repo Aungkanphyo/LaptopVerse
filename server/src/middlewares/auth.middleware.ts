@@ -4,6 +4,7 @@ import { AppError } from "../utils/error.utils";
 import { JwtPayload } from "jsonwebtoken";
 import { clearAccessTokenCookie, clearTokensFromCookie, verifyAccessToken, verifyRefreshToken } from "../utils/jwt.utils";
 import User, { IUserDocument } from "../models/user.model";
+import { getInactiveAccountMessage } from "../services/auth.service";
 
 /**
  * @desc Middleware that verifies the Access Token and sets req.user
@@ -45,6 +46,11 @@ export const protect = asyncHandler(async (req: Request, res: Response, next: Ne
         if(!user) {
             // If the token exists but the user does not(e.g if the user has been deleted)
             return next(new AppError('User belonging to this token no longer exists.', 401));
+        }
+
+        if (user.status !== 'active') {
+            clearTokensFromCookie(res);
+            return next(new AppError(getInactiveAccountMessage(user.status), 403));
         }
 
         // Insert User Information into Request Object

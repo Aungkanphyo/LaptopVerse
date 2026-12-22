@@ -53,8 +53,9 @@ export const updateUserRole = asyncHandler(async (req: Request, res: Response) =
     const { role } = req.body;
     const targetUserId = req.params.id;
     const adminId = req.userId as string; // Current logged-in admin
+    const actorRole = req.user?.role;
 
-    const user = await adminService.updateUserRole(targetUserId, role, adminId);
+    const user = await adminService.updateUserRole(targetUserId, role, adminId, actorRole);
 
     res.status(200).json({
         success: true,
@@ -66,13 +67,15 @@ export const updateUserRole = asyncHandler(async (req: Request, res: Response) =
 /**
  * @desc Update User Status (Ban/Unban)
  * @route PUT /api/v1/admin/users/:id/status
+ * @access Private (Admin Only)
  */
 export const updateUserStatus = asyncHandler(async (req: Request, res: Response) => {
     const { status } = req.body;
     const targetId = req.params.id;
     const adminId = req.userId as string; // Current logged-in admin
+    const actorRole = req.user?.role;
 
-    const user = await adminService.updateUserStatus(targetId, status, adminId);
+    const user = await adminService.updateUserStatus(targetId, status, adminId, actorRole);
 
     res.status(200).json({
         success: true,

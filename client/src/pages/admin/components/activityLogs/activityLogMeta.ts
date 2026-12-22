@@ -3,6 +3,7 @@ import type { IActivityLogItem } from '@/types/admin.types';
 export const ACTION_FILTER_OPTIONS = [
     'UPDATE_USER_ROLE',
     'BAN_USER',
+    'DEACTIVATE_USER',
     'ACTIVATE_USER',
     'POST_ADMIN',
     'PUT_ADMIN',
@@ -17,6 +18,9 @@ export const getActionBadgeClass = (action: string): string => {
     const upper = action.toUpperCase();
     if (upper.includes('BAN') || upper.includes('DELETE')) {
         return 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+    }
+    if (upper.includes('DEACTIVATE')) {
+        return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
     }
     if (upper.includes('ACTIVATE') || upper.startsWith('POST_')) {
         return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';

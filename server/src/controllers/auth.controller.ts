@@ -128,6 +128,10 @@ export const verify2FALogin = asyncHandler(async (req: Request, res: Response, n
     if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
         return next(new AppError('Invalid 2FA authentication request', 400));
     }
+
+    if (user.status !== 'active') {
+        return next(new AppError(authService.getInactiveAccountMessage(user.status), 403));
+    }
     const cleanToken = String(token).trim().replace(/\s+/g, '');
     // Anti-Replay Attack Check
     if (user.lastUsed2FAToken === cleanToken) {
@@ -203,6 +207,11 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
             return next(new AppError('User belonging to this token no longer exists.', 401));
         }
 
+        if (user.status !== 'active') {
+            clearTokensFromCookie(res);
+            return next(new AppError(authService.getInactiveAccountMessage(user.status), 403));
+        }
+
         // Generate a new Access Token and update both HttpOnly cookie and JSON response
         const accessToken = generateAccessToken(user._id.toString(), user.role);
         setAccessTokenCookie(res, accessToken);
@@ -235,6 +244,12 @@ export const googleCallback = asyncHandler(async (req: Request, res: Response) =
 
     if (!user) {
         res.redirect(`${process.env.CLIENT_URL}/login?error=Google authentication failed`);
+        return;
+    }
+
+    if (user.status !== 'active') {
+        const message = encodeURIComponent(authService.getInactiveAccountMessage(user.status));
+        res.redirect(`${process.env.CLIENT_URL}/login?error=${message}`);
         return;
     }
 

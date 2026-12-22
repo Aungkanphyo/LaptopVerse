@@ -316,3 +316,16 @@ export const updateCategorySchema = z.object({
         .optional(),
     productType: productTypeEnum.optional(),
 });
+
+// User Management Schemas (Admin Only)
+export const updateUserRoleSchema = z.object({
+    role: z.enum(['admin', 'manager', 'user'], {
+        error: "Role must be 'admin', 'manager', or 'user'",
+    }),
+});
+
+export const updateUserStatusSchema = z.object({
+    status: z.enum(['active', 'banned', 'deactivated'], {
+        error: "Status must be 'active', 'banned', or 'deactivated'",
+    }),
+});

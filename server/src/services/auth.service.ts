@@ -106,6 +106,13 @@ export const resendOTP = async (email: string): Promise<void> => {
  * @param data - User login data (email, password)
  * @returns User Document
  */
+export const getInactiveAccountMessage = (status: string): string => {
+    if (status === 'banned') {
+        return 'Your account has been banned. Please contact support.';
+    }
+    return 'Your account has been deactivated. Please contact support.';
+};
+
 export const loginUser = async (data: ILoginInput): Promise<IUserDocument> => {
     // Searching for the User. The Password needs to be explicitly selected
     const user = await User.findOne({ email: data.email }).select('+password');
@@ -113,6 +120,10 @@ export const loginUser = async (data: ILoginInput): Promise<IUserDocument> => {
     if(!user || !(await user.comparePassword(data.password))) {
         // 401 Unauthorized Error
         throw new AppError('Invalid email or password.', 401);
+    }
+
+    if (user.status !== 'active') {
+        throw new AppError(getInactiveAccountMessage(user.status), 403);
     }
 
     if (!user.isVerified) {
