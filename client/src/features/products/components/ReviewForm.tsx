@@ -4,26 +4,40 @@ import { toast } from "sonner";
 import { Loader2, Send, Star } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { getApiErrorMessage } from '@/utils/errorHelpers';
+import type { ProductType } from '@/types/product.types';
 
-export const ReviewForm = ({ productId }: { productId: string }) => {
+interface ReviewFormProps {
+    productId: string;
+    productType?: ProductType;
+}
+
+export const ReviewForm = ({ productId, productType }: ReviewFormProps) => {
     const [rating, setRating] = useState(0);
     const [comment, setComment] = useState("");
     const [hover, setHover] = useState(0);
 
     const [createReview, { isLoading }] = useCreateReviewMutation();
 
+    const productLabel =
+        productType === "accessory"
+            ? "accessory"
+            : productType === "laptop"
+                ? "laptop"
+                : "product";
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (rating === 0 || comment.trim() === "") return toast.error("Please select a rating");
+        if (rating === 0) return toast.error("Please select a rating");
+        if (comment.trim() === "") return toast.error("Please write a review comment");
 
         try {
-            await createReview({ productId, rating, comment }).unwrap();
+            await createReview({ productId, rating, comment: comment.trim() }).unwrap();
             toast.success("Review submitted successfully.");
             setRating(0);
             setComment("");
         } catch (error: unknown) {
-            const message = error instanceof Error ? error.message : "Failed to submit review";
-            toast.error(message);
+            toast.error(getApiErrorMessage(error, "Failed to submit review"));
         }
     };
     return (
@@ -53,7 +67,7 @@ export const ReviewForm = ({ productId }: { productId: string }) => {
             </div>
 
             <Textarea
-                placeholder="Share your thoughts about this laptop..."
+                placeholder={`Share your thoughts about this ${productLabel}...`}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 className="bg-[#070913] border-slate-800 text-white placeholder:text-slate-500 focus-visible:ring-indigo-500 min-h-[110px] rounded-xl text-sm"
