@@ -143,6 +143,7 @@ export const getAllOrders = asyncHandler(async (req: Request, res: Response, nex
     const status = typeof req.query.status === "string" ? req.query.status : undefined;
     const keyword = typeof req.query.keyword === "string" ? req.query.keyword : undefined;
     const paymentStatus = typeof req.query.paymentStatus === "string" ? req.query.paymentStatus : undefined;
+    const paymentMethod = typeof req.query.paymentMethod === "string" ? req.query.paymentMethod : undefined;
 
     const result = await orderService.getAllOrdersAdminService({
         page,
@@ -150,6 +151,7 @@ export const getAllOrders = asyncHandler(async (req: Request, res: Response, nex
         status,
         keyword,
         paymentStatus,
+        paymentMethod,
     });
 
     res.status(200).json({

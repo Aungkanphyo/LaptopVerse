@@ -74,6 +74,7 @@ export interface IAdminOrderQueryParams {
     status?: string;
     keyword?: string;
     paymentStatus?: string;
+    paymentMethod?: string;
 }
 
 export interface IUpdateOrderStatusInput {
@@ -530,6 +531,7 @@ export const getAllOrdersAdminService = async (params: IAdminOrderQueryParams) =
 
     const status = typeof params.status === 'string' ? params.status.trim() : undefined;
     const paymentStatus = typeof params.paymentStatus === 'string' ? params.paymentStatus.trim() : undefined;
+    const paymentMethod = typeof params.paymentMethod === 'string' ? params.paymentMethod.trim().toLowerCase() : undefined;
     const keyword = (typeof params.keyword === 'string' ? params.keyword : '').trim().slice(0, 100);
     const matchStage: Record<string, any> = {};
 
@@ -538,6 +540,16 @@ export const getAllOrdersAdminService = async (params: IAdminOrderQueryParams) =
             throw new AppError('Invalid paymentStatus filter', 400);
         }
         matchStage['paymentInfo.status'] = paymentStatus;
+    }
+
+    if (paymentMethod && paymentMethod !== 'all') {
+        if (paymentMethod === 'cod') {
+            matchStage['paymentInfo.id'] = /^cod/i;
+        } else if (paymentMethod === 'online') {
+            matchStage['paymentInfo.id'] = { $not: /^cod/i };
+        } else {
+            throw new AppError('Invalid paymentMethod filter', 400);
+        }
     }
 
     if (status && status !== 'all') {
