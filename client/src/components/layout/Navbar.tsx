@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { HashLink } from "react-router-hash-link";
-import { GitCompare, Headphones, Menu, PackageCheck, ShoppingCart, X } from "lucide-react";
+import { GitCompare, Menu, ShoppingCart, X } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "../../hooks/redux.hooks";
 import { useLogoutMutation } from "../../features/auth/authApiSlice";
 import { logout } from "../../features/auth/authSlice";
@@ -9,16 +9,74 @@ import { AiAdvisorModal } from "@/features/ai/components/AiAdvisorModal";
 import Search from "./Search";
 import { UserMenuDropdown } from "./UserMenuDropdown";
 
+interface NavItem {
+    id: string;
+    label: string;
+    to: string;
+    isHash?: boolean;
+    isActive: (pathname: string, search: string, hash: string) => boolean;
+}
+
+const NAV_ITEMS: NavItem[] = [
+    {
+        id: "accessories",
+        label: "Accessories",
+        to: "/?productType=accessory#explore",
+        isHash: true,
+        isActive: (pathname, search) =>
+            pathname === "/" && search.includes("productType=accessory"),
+    },
+    {
+        id: "track-order",
+        label: "Track Order",
+        to: "/track-order",
+        isActive: (pathname) => pathname === "/track-order",
+    },
+    {
+        id: "buying-guides",
+        label: "Buying Guides",
+        to: "/#buying-guides",
+        isHash: true,
+        isActive: (pathname, _search, hash) =>
+            pathname === "/buying-guides" || (pathname === "/" && hash === "#buying-guides"),
+    },
+    {
+        id: "contact",
+        label: "Contact",
+        to: "/#contact",
+        isHash: true,
+        isActive: (pathname, _search, hash) => pathname === "/" && hash === "#contact",
+    },
+];
+
 const Navbar = () => {
     const { user, isAuthenticated } = useAppSelector((state) => state.auth);
     const { cartItems } = useAppSelector((state) => state.cart);
     const { compareItems } = useAppSelector((state) => state.compare);
     const dispatch = useAppDispatch();
     const navigate = useNavigate();
+    const { pathname, search, hash } = useLocation();
     const [logoutUser, { isLoading: isLoggingOut }] = useLogoutMutation();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [isScrolled, setIsScrolled] = useState(false);
 
     const cartCount = cartItems.reduce((acc, item) => acc + item.qty, 0);
+
+    // Transition smoothly from transparent header to frosted dark glass on scroll
+    useEffect(() => {
+        const handleScroll = () => {
+            setIsScrolled(window.scrollY > 16);
+        };
+
+        handleScroll();
+        window.addEventListener("scroll", handleScroll, { passive: true });
+        return () => window.removeEventListener("scroll", handleScroll);
+    }, []);
+
+    // Close mobile menu when route changes
+    useEffect(() => {
+        setMobileMenuOpen(false);
+    }, [pathname, search, hash]);
 
     const handleLogout = async () => {
         try {
@@ -31,83 +89,93 @@ const Navbar = () => {
         }
     };
 
+    const getDesktopLinkClass = (active: boolean) =>
+        `relative py-1 text-[13px] font-medium whitespace-nowrap transition-colors duration-200 ${active
+            ? "text-white after:content-[''] after:absolute after:inset-x-0 after:-bottom-1 after:h-px after:bg-linear-to-r after:from-transparent after:via-blue-400 after:to-transparent"
+            : "text-slate-400 hover:text-slate-100"
+        }`;
+
+    const getMobileLinkClass = (active: boolean) =>
+        `px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${active
+            ? "bg-white/8 text-white"
+            : "text-slate-300 hover:bg-white/5 hover:text-white"
+        }`;
+
     return (
-        <nav className="bg-[#0a0d18]/90 backdrop-blur-xl border-b border-slate-800/80 sticky top-0 z-50 transition-all">
-            <div className="max-w-360 mx-auto px-3 sm:px-6 lg:px-8">
-                <div className="flex justify-between h-18 sm:h-20 items-center gap-2 sm:gap-4 lg:gap-6">
+        <header
+            className={`sticky top-0 z-50 border-b transition-all duration-300 ${isScrolled || mobileMenuOpen
+                    ? "bg-[#0a0d18]/80 backdrop-blur-xl border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.35)]"
+                    : "bg-transparent border-transparent"
+                }`}
+        >
+            <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Main navigation">
+                <div className="flex h-16 items-center justify-between gap-3 lg:gap-6">
                     {/* Brand Logo */}
-                    <Link to="/" className="flex items-center gap-2 shrink-0">
-                        <div className="size-9 sm:size-10 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white text-sm sm:text-base shadow-[0_0_15px_rgba(37,99,235,0.5)]">
+                    <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
+                        <div className="size-8 rounded-lg bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center font-bold text-white text-xs tracking-tight shadow-[0_0_16px_rgba(59,130,246,0.32)] group-hover:shadow-[0_0_20px_rgba(59,130,246,0.5)] transition-shadow">
                             LV
                         </div>
-                        <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-                            Laptop<span className="text-blue-500">Verse</span>
+                        <span className="text-lg font-bold tracking-tight text-white">
+                            Laptop<span className="text-blue-400">Verse</span>
                         </span>
                     </Link>
 
                     {/* Desktop Navigation Links */}
-                    <div className="hidden xl:flex items-center gap-5 2xl:gap-7 shrink-0">
-                        <HashLink
-                            smooth
-                            to="/?productType=accessory#explore"
-                            className="text-sm font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap flex items-center gap-1.5"
-                        >
-                            <Headphones className="w-4 h-4 text-purple-400" />
-                            Accessories
-                        </HashLink>
-                        <Link
-                            to="/track-order"
-                            className="text-sm font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap flex items-center gap-1.5"
-                        >
-                            <PackageCheck className="w-4 h-4 text-blue-400" />
-                            Track Order
-                        </Link>
-                        <HashLink
-                            smooth
-                            to="/#buying-guides"
-                            className="text-sm font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap"
-                        >
-                            Buying Guides
-                        </HashLink>
-                        <HashLink
-                            smooth
-                            to="/#contact"
-                            className="text-sm font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap"
-                        >
-                            Contact Us
-                        </HashLink>
+                    <div className="hidden lg:flex items-center gap-6 xl:gap-7 shrink-0">
+                        {NAV_ITEMS.map((item) => {
+                            const active = item.isActive(pathname, search, hash);
+                            return item.isHash ? (
+                                <HashLink
+                                    key={item.id}
+                                    smooth
+                                    to={item.to}
+                                    className={getDesktopLinkClass(active)}
+                                >
+                                    {item.label}
+                                </HashLink>
+                            ) : (
+                                <Link
+                                    key={item.id}
+                                    to={item.to}
+                                    className={getDesktopLinkClass(active)}
+                                >
+                                    {item.label}
+                                </Link>
+                            );
+                        })}
                     </div>
 
-                    {/* Search Input Container (min-w-0 allows shrinking cleanly on zoom) */}
-                    <div className="hidden sm:block flex-1 min-w-0 max-w-md">
+                    {/* Right Utility & Action Controls */}
+                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                         <Search />
-                    </div>
-
-                    {/* Right Menu Action Buttons */}
-                    <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
                         <AiAdvisorModal />
 
-                        {/* Compare Icon */}
+                        <span className="hidden sm:block h-4 w-px bg-white/10 mx-1" aria-hidden="true" />
+
+                        {/* Compare Indicator */}
                         <div
-                            className="relative p-2 hover:bg-slate-800/60 rounded-full transition-colors group cursor-pointer border border-transparent hover:border-slate-700"
+                            className="relative flex items-center justify-center size-9 rounded-full text-slate-300 hover:text-white hover:bg-white/8 transition-colors cursor-pointer"
                             title="Compare Laptops"
+                            aria-label={`Compare laptops (${compareItems.length} selected)`}
                         >
-                            <GitCompare className="size-5 sm:size-6 text-slate-300 group-hover:text-blue-400 transition-colors" />
+                            <GitCompare className="size-4.5" />
                             {compareItems.length > 0 && (
-                                <span className="absolute -top-0.5 -right-0.5 bg-blue-600 text-white text-[10px] font-bold size-4.5 flex items-center justify-center rounded-full shadow-md">
+                                <span className="absolute -top-0.5 -right-0.5 bg-blue-500 text-white text-[10px] font-bold min-w-4 h-4 px-1 flex items-center justify-center rounded-full ring-2 ring-[#070913]">
                                     {compareItems.length}
                                 </span>
                             )}
                         </div>
 
-                        {/* Cart Icon */}
+                        {/* Cart Link */}
                         <Link
                             to="/cart"
-                            className="relative p-2 hover:bg-slate-800/60 rounded-full transition-colors group border border-transparent hover:border-slate-700"
+                            aria-label={`Shopping cart (${cartCount} items)`}
+                            title="Cart"
+                            className="relative flex items-center justify-center size-9 rounded-full text-slate-300 hover:text-white hover:bg-white/8 transition-colors"
                         >
-                            <ShoppingCart className="size-5 sm:size-6 text-slate-300 group-hover:text-blue-400 transition-colors" />
+                            <ShoppingCart className="size-4.5" />
                             {cartCount > 0 && (
-                                <span className="absolute -top-0.5 -right-0.5 bg-blue-600 text-white text-[10px] font-bold size-4.5 flex items-center justify-center rounded-full shadow-md">
+                                <span className="absolute -top-0.5 -right-0.5 bg-blue-500 text-white text-[10px] font-bold min-w-4 h-4 px-1 flex items-center justify-center rounded-full ring-2 ring-[#070913]">
                                     {cartCount}
                                 </span>
                             )}
@@ -115,78 +183,67 @@ const Navbar = () => {
 
                         {/* Auth Controls */}
                         {isAuthenticated && user ? (
-                            <UserMenuDropdown
-                                user={user}
-                                onLogout={handleLogout}
-                                isLoggingOut={isLoggingOut}
-                            />
+                            <div className="ml-0.5">
+                                <UserMenuDropdown
+                                    user={user}
+                                    onLogout={handleLogout}
+                                    isLoggingOut={isLoggingOut}
+                                />
+                            </div>
                         ) : (
                             <Link
                                 to="/login"
-                                className="text-xs sm:text-sm font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl border border-slate-700 transition-all whitespace-nowrap"
+                                className="ml-0.5 inline-flex items-center justify-center h-9 px-3.5 rounded-full text-xs font-medium text-white bg-white/8 hover:bg-white/14 border border-white/12 transition-colors whitespace-nowrap"
                             >
                                 Sign In
                             </Link>
                         )}
 
-                        {/* Responsive Menu Button (visible below xl / when zoomed in) */}
+                        {/* Mobile Menu Button */}
                         <button
                             type="button"
                             onClick={() => setMobileMenuOpen((prev) => !prev)}
                             aria-label="Toggle navigation menu"
-                            className="xl:hidden p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors cursor-pointer"
+                            aria-expanded={mobileMenuOpen}
+                            className="lg:hidden flex items-center justify-center size-9 rounded-full text-slate-300 hover:text-white hover:bg-white/8 transition-colors cursor-pointer"
                         >
-                            {mobileMenuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+                            {mobileMenuOpen ? <X className="size-4.5" /> : <Menu className="size-4.5" />}
                         </button>
                     </div>
                 </div>
-            </div>
+            </nav>
 
-            {/* Collapsible Drawer for Zoomed / Tablet / Mobile Views */}
+            {/* Mobile / Tablet Navigation Drawer */}
             {mobileMenuOpen && (
-                <div className="xl:hidden border-t border-slate-800/80 bg-[#0a0d18] px-4 py-4 space-y-3">
-                    <div className="sm:hidden">
-                        <Search />
-                    </div>
-
-                    <div className="flex flex-col space-y-1">
-                        <HashLink
-                            smooth
-                            to="/?productType=accessory#explore"
-                            onClick={() => setMobileMenuOpen(false)}
-                            className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800/70 hover:text-white transition-colors"
-                        >
-                            <Headphones className="w-4 h-4 text-purple-400" />
-                            Accessories
-                        </HashLink>
-                        <Link
-                            to="/track-order"
-                            onClick={() => setMobileMenuOpen(false)}
-                            className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800/70 hover:text-white transition-colors"
-                        >
-                            <PackageCheck className="w-4 h-4 text-blue-400" />
-                            Track Order
-                        </Link>
-                        <HashLink
-                            smooth
-                            to="/#buying-guides"
-                            onClick={() => setMobileMenuOpen(false)}
-                            className="px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800/70 hover:text-white transition-colors"
-                        >
-                            Buying Guides
-                        </HashLink>
-                        <HashLink
-                            smooth
-                            to="/#contact"
-                            onClick={() => setMobileMenuOpen(false)}
-                            className="px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800/70 hover:text-white transition-colors"
-                        >
-                            Contact Us
-                        </HashLink>
+                <div className="lg:hidden border-t border-white/8 bg-[#0a0d18]/95 backdrop-blur-2xl px-4 py-3">
+                    <div className="max-w-7xl mx-auto flex flex-col gap-1">
+                        {NAV_ITEMS.map((item) => {
+                            const active = item.isActive(pathname, search, hash);
+                            return item.isHash ? (
+                                <HashLink
+                                    key={item.id}
+                                    smooth
+                                    to={item.to}
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className={getMobileLinkClass(active)}
+                                >
+                                    {item.label}
+                                </HashLink>
+                            ) : (
+                                <Link
+                                    key={item.id}
+                                    to={item.to}
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className={getMobileLinkClass(active)}
+                                >
+                                    {item.label}
+                                </Link>
+                            );
+                        })}
                     </div>
                 </div>
             )}
-        </nav>
+        </header>
     );
 };
 

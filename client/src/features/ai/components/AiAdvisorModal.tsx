@@ -115,10 +115,10 @@ export const AiAdvisorModal = () => {
                     type="button"
                     title="Ask AI Advisor"
                     aria-label="Ask AI Advisor"
-                    className="flex items-center justify-center gap-2 p-2.5 lg:px-4 lg:py-2 rounded-full bg-linear-to-r from-blue-600 via-indigo-600 to-purple-600 text-white text-sm font-semibold shadow-[0_0_20px_rgba(99,102,241,0.4)] hover:opacity-95 transition-all cursor-pointer shrink-0"
+                    className="group flex items-center justify-center gap-1.5 h-9 px-2.5 md:px-3.5 rounded-full bg-indigo-500/12 hover:bg-indigo-500/20 border border-indigo-400/35 hover:border-indigo-400/60 text-indigo-200 hover:text-white text-xs font-semibold shadow-[0_0_16px_rgba(99,102,241,0.16)] hover:shadow-[0_0_22px_rgba(99,102,241,0.28)] transition-all duration-200 cursor-pointer shrink-0"
                 >
-                    <Sparkles className="size-4 lg:size-3.5 fill-white/20 animate-pulse shrink-0" />
-                    <span className="hidden lg:inline whitespace-nowrap">Ask AI Advisor</span>
+                    <Sparkles className="size-3.5 text-indigo-300 group-hover:text-indigo-200 transition-colors shrink-0" />
+                    <span className="hidden md:inline whitespace-nowrap">Ask AI</span>
                 </button>
             </DialogTrigger>
 
