@@ -22,7 +22,7 @@ const ProductDetails = () => {
         );
     }
 
-    if (isError || !data?.product) {
+    if (isError || !data?.product || data.product.stock <= 0) {
         return (
             <div className="container py-20 text-center text-white space-y-3">
                 <h2 className="text-2xl font-bold">Product not found.</h2>

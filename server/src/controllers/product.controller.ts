@@ -54,12 +54,30 @@ export const deleteProduct = asyncHandler(async (req: Request, res: Response) =>
 });
 
 /**
- * @desc View all products (Filter by productType, category, brand, search, pagination)
+ * @desc View all in-stock products for customers (Filter by productType, category, brand, search, pagination)
  * @route GET /api/v1/products
  * @access Public
  */
 export const getAllProducts = asyncHandler(async (req: Request, res: Response) => {
-    const result = await productService.getAllProducts(req.query);
+    const result = await productService.getAllProducts(req.query, {
+        includeOutOfStock: false,
+    });
+
+    res.status(200).json({
+        success: true,
+        ...result,
+    });
+});
+
+/**
+ * @desc View all products including out-of-stock (Admin/Manager)
+ * @route GET /api/v1/products/admin
+ * @access Private (Admin, Manager)
+ */
+export const getAllProductsAdmin = asyncHandler(async (req: Request, res: Response) => {
+    const result = await productService.getAllProducts(req.query, {
+        includeOutOfStock: true,
+    });
 
     res.status(200).json({
         success: true,
@@ -82,12 +100,30 @@ export const getProductStats = asyncHandler(async (_req: Request, res: Response)
 });
 
 /**
- * @desc Viewing a single product
+ * @desc Viewing a single in-stock product (Public)
  * @route GET /api/v1/products/:id
  * @access Public
  */
 export const getSingleProduct = asyncHandler(async (req: Request, res: Response) => {
-    const product = await productService.getSingleProduct(req.params.id);
+    const product = await productService.getSingleProduct(req.params.id, {
+        includeOutOfStock: false,
+    });
+
+    res.status(200).json({
+        success: true,
+        product,
+    });
+});
+
+/**
+ * @desc Viewing a single product including out-of-stock (Admin/Manager)
+ * @route GET /api/v1/products/admin/:id
+ * @access Private (Admin, Manager)
+ */
+export const getSingleProductAdmin = asyncHandler(async (req: Request, res: Response) => {
+    const product = await productService.getSingleProduct(req.params.id, {
+        includeOutOfStock: true,
+    });
 
     res.status(200).json({
         success: true,

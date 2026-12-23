@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { useGetSingleProductQuery, useUpdateProductMutation } from '../../features/products/productApiSlice';
+import { skipToken } from '@reduxjs/toolkit/query';
+import { useGetAdminSingleProductQuery, useUpdateProductMutation } from '../../features/products/productApiSlice';
 import ProductForm from '../../features/products/components/ProductForm';
 import { toast } from 'sonner';
 import { Loader2, ChevronLeft } from 'lucide-react';
@@ -9,7 +10,7 @@ const EditProduct = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
 
-    const { data, isLoading: isFetching } = useGetSingleProductQuery(id!);
+    const { data, isLoading: isFetching } = useGetAdminSingleProductQuery(id ?? skipToken);
     const [updateProduct, { isLoading: isUpdating }] = useUpdateProductMutation();
 
     const handleSubmit = async (formData: FormData) => {

@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
-    useGetProductsQuery,
+    useGetAdminProductsQuery,
     useDeleteProductMutation,
     useGetProductStatsQuery,
 } from '@/features/products/productApiSlice';
@@ -28,7 +28,7 @@ const ProductList = () => {
     const productType: TypeTab =
         rawType === 'laptop' || rawType === 'accessory' ? rawType : 'all';
 
-    const { data, isLoading, isFetching } = useGetProductsQuery({
+    const { data, isLoading, isFetching } = useGetAdminProductsQuery({
         page,
         keyword,
         limit,

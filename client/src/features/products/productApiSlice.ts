@@ -4,59 +4,150 @@ import { apiSlice } from "../../app/services/apiSlice";
 import type { RootState } from "../../app/store";
 import type { IBrandItem, ICategoryItem, ICategoryQueryParams, IProductQueryParams, IProductResponse, IProductStats, IReviewResponse, ISingleProductResponse, ProductType } from "../../types/product.types";
 
+interface StockUpdateEvent {
+    products: Array<{ productId: string; newStock: number }>;
+}
+
+const subscribeToStockUpdates = (
+    getState: () => unknown,
+    handler: (data: StockUpdateEvent) => void
+): (() => void) => {
+    const { accessToken, isAuthenticated } = (getState() as RootState).auth;
+    connectSocket({
+        token: accessToken ?? undefined,
+        isAuthenticated,
+    });
+    socket.on('stock:updated', handler);
+
+    return () => {
+        socket.off('stock:updated', handler);
+    };
+};
+
+const getProductListTags = (result?: IProductResponse) =>
+    result
+        ? [
+            ...result.products.map(({ _id }) => ({ type: 'Product' as const, id: _id })),
+            { type: 'Product' as const, id: 'LIST' },
+        ]
+        : [{ type: 'Product' as const, id: 'LIST' }];
+
 export const productApiSlice = apiSlice.injectEndpoints({
     endpoints: (builder) => ({
-        // Get All Products (Filter, Search, Pagination)
+        // Get In-Stock Products for Customers (Filter, Search, Pagination)
         getProducts: builder.query<IProductResponse, IProductQueryParams | void>({
             query: (params) => ({
                 url: '/products',
                 method: 'GET',
-                params: params || {}, // keyword=xxx&category=xxx etc. will be automatically added to the URL by RTK Query.
+                params: params || {},
             }),
-            // If new data is added, the cache will be cleared
-            providesTags: (result) =>
-                result
-                    ? [
-                        ...result.products.map(({ _id }) => ({ type: 'Product' as const, id: _id })),
-                        { type: 'Product', id: 'LIST' },
-                    ]
-                    : [{ type: 'Product', id: 'LIST' }],
+            providesTags: getProductListTags,
 
             async onCacheEntryAdded(
                 _arg,
                 { updateCachedData, cacheDataLoaded, cacheEntryRemoved, dispatch, getState }
             ) {
-                // Function that will automatically update the Redux Cache when a Socket Event is received
-                const handleStockUpdate = (data: { products: Array<{ productId: string; newStock: number }> }) => {
-                    // Instantly updating the relevant stock in the product list.
+                let unsubscribe: (() => void) | undefined;
+
+                const handleStockUpdate = (data: StockUpdateEvent) => {
+                    let shouldInvalidateList = false;
+
+                    updateCachedData((draft) => {
+                        if (!draft?.products) return;
+
+                        const outOfStockIds = new Set<string>();
+
+                        data.products.forEach(({ productId, newStock }) => {
+                            const targetId = String(productId);
+                            const targetProduct = draft.products.find(
+                                (p) => String(p._id) === targetId
+                            );
+
+                            if (targetProduct) {
+                                if (newStock <= 0) {
+                                    outOfStockIds.add(targetId);
+                                    shouldInvalidateList = true;
+                                } else {
+                                    targetProduct.stock = newStock;
+                                }
+                            } else if (newStock > 0) {
+                                // Item not in this cached page may have been restocked or cancelled back into stock
+                                shouldInvalidateList = true;
+                            }
+                        });
+
+                        if (outOfStockIds.size > 0) {
+                            draft.products = draft.products.filter(
+                                (p) => !outOfStockIds.has(String(p._id))
+                            );
+                            draft.count = draft.products.length;
+                            draft.total = Math.max(0, (draft.total ?? 0) - outOfStockIds.size);
+                            if (draft.limit) {
+                                draft.totalPages = Math.ceil(draft.total / draft.limit);
+                            }
+                        }
+                    });
+
+                    if (shouldInvalidateList) {
+                        dispatch(
+                            productApiSlice.util.invalidateTags([{ type: 'Product', id: 'LIST' }])
+                        );
+                    }
+                };
+
+                try {
+                    await cacheDataLoaded;
+                    unsubscribe = subscribeToStockUpdates(getState, handleStockUpdate);
+                } catch (err) {
+                    console.error("Socket Cache Handler Error:", err);
+                }
+
+                await cacheEntryRemoved;
+                unsubscribe?.();
+            },
+        }),
+
+        // Get All Products for Admin/Manager (Includes Out-of-Stock)
+        getAdminProducts: builder.query<IProductResponse, IProductQueryParams | void>({
+            query: (params) => ({
+                url: '/products/admin',
+                method: 'GET',
+                params: params || {},
+            }),
+            providesTags: getProductListTags,
+
+            async onCacheEntryAdded(
+                _arg,
+                { updateCachedData, cacheDataLoaded, cacheEntryRemoved, dispatch, getState }
+            ) {
+                let unsubscribe: (() => void) | undefined;
+
+                const handleStockUpdate = (data: StockUpdateEvent) => {
                     updateCachedData((draft) => {
                         if (!draft?.products) return;
 
                         data.products.forEach(({ productId, newStock }) => {
-                            const targetProduct = draft.products.find((p) => String(p._id) === String(productId));
+                            const targetProduct = draft.products.find(
+                                (p) => String(p._id) === String(productId)
+                            );
                             if (targetProduct) {
                                 targetProduct.stock = newStock;
                             }
                         });
                     });
-                    // Refetch product stats count
                     dispatch(productApiSlice.util.invalidateTags([{ type: 'Product', id: 'STATS' }]));
                 };
 
                 try {
                     await cacheDataLoaded;
-                    const { accessToken, isAuthenticated } = (getState() as RootState).auth;
-                    connectSocket({
-                        token: accessToken ?? undefined,
-                        isAuthenticated,
-                    });
-                    socket.on('stock:updated', handleStockUpdate);
+                    unsubscribe = subscribeToStockUpdates(getState, handleStockUpdate);
                 } catch (err) {
-                    console.error("Socket Cache Handler Error:", err);
+                    console.error("Socket Admin Cache Handler Error:", err);
                 }
+
                 await cacheEntryRemoved;
-                socket.off('stock:updated', handleStockUpdate);
-            }
+                unsubscribe?.();
+            },
         }),
 
         getSingleProduct: builder.query<ISingleProductResponse, string>({
@@ -66,9 +157,9 @@ export const productApiSlice = apiSlice.injectEndpoints({
                 id,
                 { updateCachedData, cacheDataLoaded, cacheEntryRemoved, getState }
             ) {
-                const handleStockUpdate = (data: {
-                    products: Array<{ productId: string; newStock: number }>;
-                }) => {
+                let unsubscribe: (() => void) | undefined;
+
+                const handleStockUpdate = (data: StockUpdateEvent) => {
                     const matched = data.products.find(
                         (item) => String(item.productId) === String(id)
                     );
@@ -83,18 +174,47 @@ export const productApiSlice = apiSlice.injectEndpoints({
 
                 try {
                     await cacheDataLoaded;
-                    const { accessToken, isAuthenticated } = (getState() as RootState).auth;
-                    connectSocket({
-                        token: accessToken ?? undefined,
-                        isAuthenticated,
-                    });
-                    socket.on('stock:updated', handleStockUpdate);
+                    unsubscribe = subscribeToStockUpdates(getState, handleStockUpdate);
                 } catch (err) {
                     console.error('Socket Single Product Cache Handler Error:', err);
                 }
 
                 await cacheEntryRemoved;
-                socket.off('stock:updated', handleStockUpdate);
+                unsubscribe?.();
+            },
+        }),
+
+        getAdminSingleProduct: builder.query<ISingleProductResponse, string>({
+            query: (id) => `/products/admin/${id}`,
+            providesTags: (_result, _error, id) => [{ type: 'Product', id }],
+            async onCacheEntryAdded(
+                id,
+                { updateCachedData, cacheDataLoaded, cacheEntryRemoved, getState }
+            ) {
+                let unsubscribe: (() => void) | undefined;
+
+                const handleStockUpdate = (data: StockUpdateEvent) => {
+                    const matched = data.products.find(
+                        (item) => String(item.productId) === String(id)
+                    );
+                    if (!matched) return;
+
+                    updateCachedData((draft) => {
+                        if (draft?.product) {
+                            draft.product.stock = matched.newStock;
+                        }
+                    });
+                };
+
+                try {
+                    await cacheDataLoaded;
+                    unsubscribe = subscribeToStockUpdates(getState, handleStockUpdate);
+                } catch (err) {
+                    console.error('Socket Admin Single Product Cache Handler Error:', err);
+                }
+
+                await cacheEntryRemoved;
+                unsubscribe?.();
             },
         }),
 
@@ -243,8 +363,10 @@ export const productApiSlice = apiSlice.injectEndpoints({
 
 export const {
     useGetProductsQuery,
+    useGetAdminProductsQuery,
     useGetProductStatsQuery,
     useGetSingleProductQuery,
+    useGetAdminSingleProductQuery,
     useCreateReviewMutation,
     useCreateProductMutation,
     useUpdateProductMutation,

@@ -25,6 +25,7 @@ router
 
 router
     .route('/admin')
+    .get(protect, authorize('admin', 'manager'), productController.getAllProductsAdmin)
     .post(
         protect,
         authorize('admin', 'manager'),
@@ -33,10 +34,11 @@ router
         productController.createNewProduct,
     );
 
-// POST /api/v1/products/admin (Product Create)
-// PUT/DELETE /api/v1/products/admin/:id (Product Update/Delete)
+// GET/POST /api/v1/products/admin (Admin Product List / Create)
+// GET/PUT/DELETE /api/v1/products/admin/:id (Admin Single Product View / Update / Delete)
 router
     .route('/admin/:id')
+    .get(protect, authorize('admin', 'manager'), productController.getSingleProductAdmin)
     .put(
         protect,
         authorize('admin', 'manager'),

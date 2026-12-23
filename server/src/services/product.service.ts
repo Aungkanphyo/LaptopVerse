@@ -186,13 +186,39 @@ export const deleteProduct = async (productId: string): Promise<void> => {
     await product.deleteOne();
 };
 
-export const getAllProducts = async (rawQuery: Record<string, any>) => {
+export interface ProductVisibilityOptions {
+    includeOutOfStock?: boolean;
+}
+
+const stripStockQueryParams = (query: Record<string, any>): Record<string, any> => {
+    const sanitized: Record<string, any> = {};
+
+    for (const [key, value] of Object.entries(query)) {
+        if (key === 'stock' || key.startsWith('stock[')) {
+            continue;
+        }
+        sanitized[key] = value;
+    }
+
+    return sanitized;
+};
+
+export const getAllProducts = async (
+    rawQuery: Record<string, any>,
+    options: ProductVisibilityOptions = {}
+) => {
+    const { includeOutOfStock = false } = options;
     const page = Math.max(1, parseInt(rawQuery.page as string, 10) || 1);
     const limit = Math.max(1, parseInt(rawQuery.limit as string, 10) || 10);
 
     // Handle productType filter separately so legacy docs without productType still count as laptops
-    const { productType, ...restQuery } = rawQuery;
+    const { productType, ...rawRestQuery } = rawQuery;
+    const restQuery = includeOutOfStock ? rawRestQuery : stripStockQueryParams(rawRestQuery);
     const baseFilter: Record<string, any> = {};
+
+    if (!includeOutOfStock) {
+        baseFilter.stock = { $gt: 0 };
+    }
 
     if (productType === 'laptop') {
         baseFilter.$and = [
@@ -264,13 +290,17 @@ export const getProductStats = async () => {
     };
 };
 
-export const getSingleProduct = async (productId: string) => {
+export const getSingleProduct = async (
+    productId: string,
+    options: ProductVisibilityOptions = {}
+) => {
+    const { includeOutOfStock = false } = options;
     const product = await Product.findById(productId)
         .select('+reviews')
         .populate('category', 'name productType')
         .populate('brand', 'name');
 
-    if (!product) {
+    if (!product || (!includeOutOfStock && product.stock <= 0)) {
         throw new AppError(`Product not found with ID: ${productId}`, 404);
     }
 
