@@ -64,8 +64,11 @@ const MainLayout = () => {
             <FloatingChatWidget />
 
             <footer className="bg-[#0a0d18] border-t border-slate-800/80 py-8 text-center text-xs font-medium text-slate-500">
-                <div className="max-w-7xl mx-auto px-4">
-                    &copy; {new Date().getFullYear()} LaptopVerse Inc. All rights reserved.
+                <div className="max-w-7xl mx-auto px-4 space-y-1">
+                    <p>&copy; {new Date().getFullYear()} ApexNode Technologies. All rights reserved.</p>
+                    <p className="text-[11px] text-slate-600">
+                        LaptopVerse is a product of <span className="text-slate-400 font-semibold">ApexNode</span>.
+                    </p>
                 </div>
             </footer>
         </div>

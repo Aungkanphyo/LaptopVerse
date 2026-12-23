@@ -5,7 +5,6 @@ import {
     LogOut,
     ChevronLeft,
     ChevronRight,
-    Laptop,
     Bookmark,
     Tags,
     ReceiptIcon,
@@ -22,6 +21,7 @@ import {
     X
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { BrandLogo } from '../common/BrandLogo';
 import {
     Dialog,
     DialogContent,
@@ -190,19 +190,8 @@ export const AdminSidebar = ({
             >
                 {/* Logo Section */}
                 <div className="flex h-16 items-center justify-between px-4 border-b border-slate-800/80">
-                    {!isCollapsed && (
-                        <Link to="/" className="flex items-center gap-2 font-black text-xl tracking-tight text-white">
-                            <div className="size-8 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-[0_0_10px_rgba(37,99,235,0.4)]">
-                                <Laptop className="size-5" />
-                            </div>
-                            <span className="bg-linear-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">LaptopVerse</span>
-                        </Link>
-                    )}
-                    {isCollapsed && (
-                        <Link to="/" className="mx-auto text-blue-500">
-                            <Laptop className="size-6" />
-                        </Link>
-                    )}
+                    {!isCollapsed && <BrandLogo variant="compact" />}
+                    {isCollapsed && <BrandLogo variant="icon" className="mx-auto" />}
                     <Button
                         variant="ghost"
                         size="icon"

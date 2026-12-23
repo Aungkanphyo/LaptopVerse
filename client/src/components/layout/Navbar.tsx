@@ -6,6 +6,7 @@ import { useAppDispatch, useAppSelector } from "../../hooks/redux.hooks";
 import { useLogoutMutation } from "../../features/auth/authApiSlice";
 import { logout } from "../../features/auth/authSlice";
 import { AiAdvisorModal } from "@/features/ai/components/AiAdvisorModal";
+import { BrandLogo } from "../common/BrandLogo";
 import Search from "./Search";
 import { UserMenuDropdown } from "./UserMenuDropdown";
 
@@ -111,17 +112,10 @@ const Navbar = () => {
             <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="Main navigation">
                 <div className="flex h-16 items-center justify-between gap-3 lg:gap-6">
                     {/* Brand Logo */}
-                    <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-                        <div className="size-8 rounded-lg bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center font-bold text-white text-xs tracking-tight shadow-[0_0_16px_rgba(59,130,246,0.32)] group-hover:shadow-[0_0_20px_rgba(59,130,246,0.5)] transition-shadow">
-                            LV
-                        </div>
-                        <span className="text-lg font-bold tracking-tight text-white">
-                            Laptop<span className="text-blue-400">Verse</span>
-                        </span>
-                    </Link>
+                    <BrandLogo variant="full" />
 
                     {/* Desktop Navigation Links */}
-                    <div className="hidden lg:flex items-center gap-6 xl:gap-7 shrink-0">
+                    <div className="hidden lg:flex items-center gap-5 xl:gap-7 shrink-0">
                         {NAV_ITEMS.map((item) => {
                             const active = item.isActive(pathname, search, hash);
                             return item.isHash ? (
