@@ -133,7 +133,7 @@ const Search = () => {
                 type="button"
                 onClick={() => handleOpenChange(true)}
                 aria-label="Search laptops and accessories"
-                className="hidden sm:flex items-center justify-between gap-2 h-9 w-40 lg:w-48 xl:w-56 px-3 rounded-full bg-white/5 hover:bg-white/9 border border-white/10 hover:border-white/20 text-slate-400 hover:text-slate-200 transition-all cursor-pointer shrink-0 group"
+                className="hidden sm:flex items-center justify-between gap-2 h-9 w-36 lg:w-44 xl:w-52 px-3 rounded-full bg-white/5 hover:bg-white/9 border border-white/10 hover:border-white/20 text-slate-400 hover:text-slate-200 transition-all cursor-pointer shrink-0 group"
             >
                 <span className="flex items-center gap-2 min-w-0">
                     <SearchIcon className="size-3.5 text-slate-400 group-hover:text-slate-200 transition-colors shrink-0" />
