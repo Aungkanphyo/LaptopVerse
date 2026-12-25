@@ -103,8 +103,14 @@ const UserSchema = new Schema<IUserDocument>(
         },
         verificationOTP: String,
         otpExpires: Date,
-        resetPasswordToken: String,
-        resetPasswordExpire: Date,
+        resetPasswordToken: {
+            type: String,
+            select: false
+        },
+        resetPasswordExpire: {
+            type: Date,
+            select: false
+        },
     },
     {
         timestamps: true,
@@ -154,18 +160,19 @@ UserSchema.methods.generateOTP = function(): string {
     return plainOTP; // Plain OTP returned to send to email
 }
 
+export const RESET_PASSWORD_EXPIRE_MINUTES = 10;
+
 UserSchema.methods.getResetPasswordToken = function(): string {
-    // Generate random bytes (actual token)
+    // Generate cryptographically secure random token
     const resetToken = crypto.randomBytes(20).toString('hex');
 
-    // Hash token and store in DB (for security)
+    // Hash token before storing in DB so raw tokens are never persisted
     this.resetPasswordToken = crypto
         .createHash('sha256')
         .update(resetToken)
         .digest('hex');
 
-    // Expire time 10 minutes
-    this.resetPasswordExpire = new Date(Date.now() + 10 * 60 * 1000);
+    this.resetPasswordExpire = new Date(Date.now() + RESET_PASSWORD_EXPIRE_MINUTES * 60 * 1000);
 
     return resetToken;
 };

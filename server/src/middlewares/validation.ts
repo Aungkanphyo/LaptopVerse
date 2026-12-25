@@ -75,6 +75,15 @@ export const validate = (
  * --------------------------------------------------------------------------
  */
 
+// Shared Strong Password Rule
+const strongPasswordSchema = z
+    .string({ error: "Password is required" })
+    .min(8, "Password must be at least 8 characters")
+    .regex(/[A-Z]/, "Password requires at least one uppercase letter")
+    .regex(/[a-z]/, "Password requires at least one lowercase letter")
+    .regex(/[0-9]/, "Password requires at least one number")
+    .regex(/[^a-zA-Z0-9]/, "Password requires at least one symbol");
+
 // Register Schema
 export const registerSchema = z.object({
     fullName: z
@@ -88,13 +97,21 @@ export const registerSchema = z.object({
         .toLowerCase()
         .pipe(z.email("Invalid email format")),
 
-    password: z
-        .string({ error: "Password is required" })
-        .min(8, "Password must be at least 8 characters")
-        .regex(/[A-Z]/, "Password requires at least one uppercase letter")
-        .regex(/[a-z]/, "Password requires at least one lowercase letter")
-        .regex(/[0-9]/, "Password requires at least one number")
-        .regex(/[^a-zA-Z0-9]/, "Password requires at least one symbol")
+    password: strongPasswordSchema
+});
+
+// Forgot Password Schema
+export const forgotPasswordSchema = z.object({
+    email: z
+        .string({ error: "Email is required" })
+        .trim()
+        .toLowerCase()
+        .pipe(z.email("Invalid email format"))
+});
+
+// Reset Password Schema
+export const resetPasswordSchema = z.object({
+    password: strongPasswordSchema
 });
 
 // Login Schema

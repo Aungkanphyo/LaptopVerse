@@ -1,3 +1,72 @@
+const escapeHtml = (value: string): string =>
+    value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+export const getResetPasswordTemplate = (
+    userName: string,
+    resetUrl: string,
+    expiresInMinutes: number
+) => {
+    const safeName = escapeHtml(userName);
+    const safeUrl = escapeHtml(resetUrl);
+
+    return `
+    <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 25px; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px;">
+        <h2 style="color: #2563eb; text-align: center;">Reset Your Password 🔐</h2>
+        <p>Hi <b>${safeName}</b>,</p>
+        <p>We received a request to reset the password for your <strong>LaptopVerse</strong> account. Click the button below to choose a new password:</p>
+
+        <div style="text-align: center; margin: 30px 0;">
+            <a href="${safeUrl}"
+               style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">
+                Reset Password
+            </a>
+        </div>
+
+        <p style="font-size: 0.9em; color: #555;">This link will expire in <strong>${expiresInMinutes} minutes</strong> and can only be used once.</p>
+        <p style="font-size: 0.85em; color: #666; word-break: break-all;">
+            If the button doesn&apos;t work, copy and paste this link into your browser:<br />
+            <a href="${safeUrl}" style="color: #2563eb;">${safeUrl}</a>
+        </p>
+
+        <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
+        <p style="font-size: 0.85em; color: #666;">If you did not request a password reset, you can safely ignore this email. Your password will remain unchanged.</p>
+        <p style="text-align: center; font-size: 0.8em; color: #888;">&copy; ${new Date().getFullYear()} LaptopVerse Inc. All rights reserved.</p>
+    </div>
+`;
+};
+
+export const getGoogleAccountResetNoticeTemplate = (
+    userName: string,
+    loginUrl: string
+) => {
+    const safeName = escapeHtml(userName);
+    const safeUrl = escapeHtml(loginUrl);
+
+    return `
+    <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 25px; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px;">
+        <h2 style="color: #2563eb; text-align: center;">Sign In With Google</h2>
+        <p>Hi <b>${safeName}</b>,</p>
+        <p>We received a password reset request for your <strong>LaptopVerse</strong> account, but this account is linked to <strong>Google Sign-In</strong> and does not use a separate password.</p>
+
+        <div style="text-align: center; margin: 30px 0;">
+            <a href="${safeUrl}"
+               style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">
+                Go to Sign In
+            </a>
+        </div>
+
+        <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
+        <p style="font-size: 0.85em; color: #666;">If you did not make this request, you can safely ignore this email.</p>
+        <p style="text-align: center; font-size: 0.8em; color: #888;">&copy; ${new Date().getFullYear()} LaptopVerse Inc. All rights reserved.</p>
+    </div>
+`;
+};
+
 export const getOTPVerificationTemplate = (userName: string, otpCode: string) => `
     <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 25px; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; rounded-radius: 8px;">
         <h2 style="color: #2563eb; text-align: center;">Verify Your Email Address ✉️</h2>

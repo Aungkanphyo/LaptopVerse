@@ -2,6 +2,8 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import MainLayout from "./components/layout/MainLayout";
 import Login from "./features/auth/pages/Login";
 import Register from "./features/auth/pages/Register";
+import ForgotPassword from "./features/auth/pages/ForgotPassword";
+import ResetPassword from "./features/auth/pages/ResetPassword";
 import Home from "./pages/Home";
 import ProductDetails from "./features/products/pages/ProductDetails";
 import CartScreen from "./features/cart/CartScreen";
@@ -44,6 +46,14 @@ const router = createBrowserRouter([
     {
         path: "verify-email",
         element: <VerifyOtp />,
+    },
+    {
+        path: "forgot-password",
+        element: <ForgotPassword />,
+    },
+    {
+        path: "reset-password/:token",
+        element: <ResetPassword />,
     },
     {
         path: "/",

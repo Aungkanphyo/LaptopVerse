@@ -55,6 +55,36 @@ export const exportLimiter = rateLimit({
 });
 
 /**
+ * Forgot Password Rate Limiter
+ * Prevents email bombing and abuse of password reset requests
+ */
+export const forgotPasswordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 5, // Maximum 5 reset link requests per IP within 15 minutes
+    skip: () => process.env.NODE_ENV === 'development',
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req: Request, res: Response, next: NextFunction, options) => {
+        next(new AppError('Too many password reset requests from this IP. Please try again after 15 minutes.', options.statusCode));
+    }
+});
+
+/**
+ * Reset Password Rate Limiter
+ * Protects reset token submission endpoint from brute-force/spam requests
+ */
+export const resetPasswordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 10, // Maximum 10 reset attempts per IP within 15 minutes
+    skip: () => process.env.NODE_ENV === 'development',
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req: Request, res: Response, next: NextFunction, options) => {
+        next(new AppError('Too many password reset attempts from this IP. Please try again after 15 minutes.', options.statusCode));
+    }
+});
+
+/**
  * Public Order Tracking Rate Limiter
  * Protects against brute-forcing sequential order codes with phone numbers.
  */
