@@ -1,5 +1,7 @@
 import type { 
+    IForgotPasswordPayload,
     IResendOtpPayload, 
+    IResetPasswordPayload,
     IUser, 
     IVerifyOtpPayload, 
     IUpdateProfilePayload, 
@@ -66,6 +68,20 @@ export const authApiSlice = apiSlice.injectEndpoints({
                 url: '/auth/resend-otp',
                 method: 'POST',
                 body: data,
+            }),
+        }),
+        forgotPassword: builder.mutation<{ success: boolean; message: string }, IForgotPasswordPayload>({
+            query: (data) => ({
+                url: '/auth/forgotpassword',
+                method: 'POST',
+                body: data,
+            }),
+        }),
+        resetPassword: builder.mutation<{ success: boolean; message: string }, IResetPasswordPayload>({
+            query: ({ token, password }) => ({
+                url: `/auth/resetpassword/${encodeURIComponent(token)}`,
+                method: 'PUT',
+                body: { password },
             }),
         }),
         updateProfile: builder.mutation<{ success: boolean; message: string; user: IUser }, IUpdateProfilePayload>({
@@ -179,6 +195,8 @@ export const {
     useRegisterMutation,
     useVerifyEmailMutation,
     useResendOtpMutation,
+    useForgotPasswordMutation,
+    useResetPasswordMutation,
     useUpdateProfileMutation,
     useUploadAvatarMutation,
     useDeleteAvatarMutation,

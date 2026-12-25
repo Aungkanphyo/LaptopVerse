@@ -65,3 +65,12 @@ export interface ISetup2FAResponse {
     secret: string;
     otpauthUrl: string;
 }
+
+export interface IForgotPasswordPayload {
+    email: string;
+}
+
+export interface IResetPasswordPayload {
+    token: string;
+    password: string;
+}

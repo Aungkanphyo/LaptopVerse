@@ -217,6 +217,14 @@ const Login = () => {
                                         required: "Password is required",
                                     })}
                                 />
+                                <div className="flex justify-end">
+                                    <Link
+                                        to="/forgot-password"
+                                        className="text-xs font-medium text-blue-500 hover:text-blue-400 transition-colors"
+                                    >
+                                        Forgot password?
+                                    </Link>
+                                </div>
                             </div>
 
                             <div className="pt-2">

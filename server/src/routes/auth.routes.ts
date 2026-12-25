@@ -1,7 +1,21 @@
 import { Router } from "express";
 import * as authController from '../controllers/auth.controller';
-import { loginSchema, registerSchema, resendOtpSchema, validate, ValidationSource, verifyOtpSchema } from "../middlewares/validation";
-import { authLimiter, twoFactorLimiter } from "../middlewares/rateLimiter.middleware";
+import {
+    forgotPasswordSchema,
+    loginSchema,
+    registerSchema,
+    resendOtpSchema,
+    resetPasswordSchema,
+    validate,
+    ValidationSource,
+    verifyOtpSchema,
+} from "../middlewares/validation";
+import {
+    authLimiter,
+    forgotPasswordLimiter,
+    resetPasswordLimiter,
+    twoFactorLimiter,
+} from "../middlewares/rateLimiter.middleware";
 import * as userController from '../controllers/user.controller';
 import { protect } from "../middlewares/auth.middleware";
 import { upload } from "../middlewares/upload.middleware";
@@ -81,8 +95,18 @@ router.get(
 );
 
 // Forgot & Reset Password Routes
-router.post('/forgotpassword', authLimiter, authController.forgotPassword);
-router.put('/resetpassword/:resettoken', authLimiter, authController.resetPassword);
+router.post(
+    '/forgotpassword',
+    forgotPasswordLimiter,
+    validate(forgotPasswordSchema, ValidationSource.BODY),
+    authController.forgotPassword
+);
+router.put(
+    '/resetpassword/:resettoken',
+    resetPasswordLimiter,
+    validate(resetPasswordSchema, ValidationSource.BODY),
+    authController.resetPassword
+);
 
 // Logout Route
 // POST /api/v1/auth/logout

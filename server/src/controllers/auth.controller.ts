@@ -1,6 +1,13 @@
 import { NextFunction, Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler";
-import { ILoginInput, IRegisterInput, IResendOtpInput, IVerifyOtpInput } from "../types/auth.types";
+import {
+    IForgotPasswordInput,
+    ILoginInput,
+    IRegisterInput,
+    IResendOtpInput,
+    IResetPasswordInput,
+    IVerifyOtpInput,
+} from "../types/auth.types";
 import * as authService from '../services/auth.service';
 import { clearTokensFromCookie, generateAccessToken, sendTokenAsCookie, setAccessTokenCookie, verifyRefreshToken } from "../utils/jwt.utils";
 import User, { IUserDocument } from "../models/user.model";
@@ -271,23 +278,18 @@ export const logout = asyncHandler(async (req: Request, res: Response) => {
 });
 
 /**
- * @desc Forgot Password (Email ပို့ရန်) (POST /api/v1/auth/forgotpassword)
+ * @desc Forgot Password (POST /api/v1/auth/forgotpassword)
  * @access Public
  */
-export const forgotPassword = asyncHandler(async (req: Request, res: Response) => {
+export const forgotPassword = asyncHandler(async (req: Request<{}, {}, IForgotPasswordInput>, res: Response) => {
     const { email } = req.body;
 
-    if (!email) {
-        res.status(400);
-        throw new Error('Please provide an email address');
-    }
+    await authService.forgotPasswordRequest(email);
 
-    // Call Logic from Service
-    await authService.forgotPasswordRequest(email, req.get('host') as string, req.protocol);
-
+    // Always return a generic message to prevent email enumeration
     res.status(200).json({
         success: true,
-        message: 'Email sent.',
+        message: 'If an account with that email exists, we have sent a password reset link.',
     });
 });
 
@@ -295,22 +297,20 @@ export const forgotPassword = asyncHandler(async (req: Request, res: Response) =
  * @desc Reset Password (PUT /api/v1/auth/resetpassword/:resettoken)
  * @access Public
  */
-export const resetPassword = asyncHandler(async (req: Request, res: Response) => {
-    const { password } = req.body;
+export const resetPassword = asyncHandler(async (
+    req: Request,
+    res: Response
+) => {
+    const { password } = req.body as IResetPasswordInput;
     const { resettoken } = req.params;
 
-    if (!password) {
-        res.status(400);
-        throw new Error('Please provide a new password');
-    }
+    await authService.resetPasswordLogic(resettoken, password);
 
-    const user = await authService.resetPasswordLogic(resettoken, password);
-
-    const { accessToken } = sendTokenAsCookie(res, user);
+    // Clear any existing auth cookies so the user re-authenticates (preserving 2FA enforcement)
+    clearTokensFromCookie(res);
 
     res.status(200).json({
         success: true,
-        message: 'Password reset successful.',
-        accessToken
+        message: 'Password reset successful. Please sign in with your new password.',
     });
-})
+});

@@ -1,9 +1,23 @@
-import User, { IUserDocument } from "../models/user.model";
+import User, { IUserDocument, RESET_PASSWORD_EXPIRE_MINUTES } from "../models/user.model";
 import { ILoginInput, IRegisterInput } from "../types/auth.types";
-import { getOTPVerificationTemplate } from "../utils/emailTemplates";
+import {
+    getGoogleAccountResetNoticeTemplate,
+    getOTPVerificationTemplate,
+    getResetPasswordTemplate,
+} from "../utils/emailTemplates";
 import { AppError } from "../utils/error.utils";
 import sendEmail from "../utils/sendEmail";
 import crypto from 'crypto';
+
+const RESET_TOKEN_HEX_REGEX = /^[a-f0-9]{40}$/i;
+
+const getClientUrl = (): string => {
+    const rawUrl = process.env.CLIENT_URL?.trim();
+    if (!rawUrl) {
+        throw new AppError('Client URL is not configured on the server.', 500);
+    }
+    return rawUrl.replace(/\/+$/, '');
+};
 
 export const registerUser = async (data: IRegisterInput): Promise<IUserDocument> => {
     // check for email
@@ -135,90 +149,102 @@ export const loginUser = async (data: ILoginInput): Promise<IUserDocument> => {
 
 /**
  * Forgot Password Service
- * @param email User provided email
+ * Sends a single-use password reset link valid for 10 minutes.
+ * Returns silently for unknown or inactive accounts to prevent email enumeration.
  */
-export const forgotPasswordRequest = async (email: string, requestHost: string, protocol: string) => {
-    const user = await User.findOne({ email });
+export const forgotPasswordRequest = async (email: string): Promise<void> => {
+    const clientUrl = getClientUrl();
+    const user = await User.findOne({ email }).select('+password');
 
-    if(!user) {
-        throw new AppError('There is no user with that email address.', 404);
+    // Return silently to avoid revealing whether an email is registered or its status
+    if (!user || user.status !== 'active') {
+        return;
     }
 
-    // Get Reset Token (Model Method)
-    const resetToken = user.getResetPasswordToken();
+    // Google-only accounts don't have a local password; guide the owner privately via email
+    if (!user.password && user.googleId) {
+        const loginUrl = `${clientUrl}/login`;
+        try {
+            await sendEmail({
+                email: user.email,
+                subject: 'Sign In to LaptopVerse with Google',
+                message: `Your LaptopVerse account uses Google Sign-In. Please sign in at: ${loginUrl}`,
+                html: getGoogleAccountResetNoticeTemplate(user.fullName, loginUrl),
+            });
+        } catch (error) {
+            console.error('Google account reset notice email failed:', error);
+            throw new AppError('Unable to send email right now. Please try again later.', 500);
+        }
+        return;
+    }
 
+    const resetToken = user.getResetPasswordToken();
     await user.save({ validateBeforeSave: false });
 
-    // Create Reset URL (Frontend URL or API URL)
-    const resetUrl = `${protocol}://${requestHost}/api/v1/auth/resetpassword/${resetToken}`;
-
-    const htmlMessage = `
-        <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-            <h2>Hello ${user.fullName},</h2>
-            <p>We received a request to reset the password for your <strong>LaptopVerse</strong> account.</p>
-            <p>If you made this request, please click the button below to set a new password:</p>
-            
-            <div style="margin: 30px 0;">
-                <a href="${resetUrl}" 
-                    style="background-color: #4CAF50; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold;">
-                    Reset Password
-                </a>
-            </div>
-
-            <p style="font-size: 0.9em; color: #666;">(This link will expire in 10 minutes)</p>
-            <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
-            <p>If you didn't ask to reset your password, you can safely ignore this email. Your account is secure.</p>
-            <p>Thanks,<br />The LaptopVerse Team</p>
-        </div>
-    `;;
+    const resetUrl = `${clientUrl}/reset-password/${resetToken}`;
 
     try {
         await sendEmail({
             email: user.email,
             subject: 'Reset Your Password - LaptopVerse',
-            message: `Please reset your password by making a PUT request to: \n\n ${resetUrl}`,
-            html: htmlMessage,
+            message: `You requested a password reset for your LaptopVerse account. Use this link within ${RESET_PASSWORD_EXPIRE_MINUTES} minutes:\n\n${resetUrl}\n\nIf you did not request this, please ignore this email.`,
+            html: getResetPasswordTemplate(user.fullName, resetUrl, RESET_PASSWORD_EXPIRE_MINUTES),
         });
-
-        return { message: 'Email sent successfully' };
     } catch (error) {
-        // console.log("Nodemailer Error Details:", error);
-        // Email ပို့မရရင် DB မှာ save ထားတဲ့ token တွေကို ပြန်ဖျက်မယ်
+        console.error('Password reset email send error:', error);
+        // Roll back persisted token if email delivery fails
         user.resetPasswordToken = undefined;
         user.resetPasswordExpire = undefined;
-
         await user.save({ validateBeforeSave: false });
 
-        throw new AppError('Email could not be sent', 500);
+        throw new AppError('Password reset email could not be sent. Please try again later.', 500);
     }
 };
 
 /**
  * Reset Password Service
- * @param resetToken Email ထဲမှရလာသော Token အစစ်
- * @param newPassword User အသစ်ပေးလိုသော Password
+ * Validates the reset token, updates the password, invalidates the token,
+ * and revokes all existing sessions.
  */
-export const resetPasswordLogic = async (resetToken: string, newPassword: string) => {
-    // Token ကို Hash ပြန်လုပ်မယ် (DB ထဲမှာ Hash နဲ့ သိမ်းထားလို့)
-    const hashedToken = crypto
-        .createHash('sha256')
-        .update(resetToken)
-        .digest('hex');
-
-    // Hash တူပြီး Expire မဖြစ်သေးတဲ့ User ကို ရှာမယ်
-    const user = await User.findOne({
-        resetPasswordToken: hashedToken,
-        resetPasswordExpire: { $gt: new Date(Date.now()) }
-    });
-
-    if(!user) {
-        throw new AppError('Invalid or expired password reset token', 400);
+export const resetPasswordLogic = async (resetToken: string, newPassword: string): Promise<IUserDocument> => {
+    const normalizedToken = resetToken.trim();
+    if (!RESET_TOKEN_HEX_REGEX.test(normalizedToken)) {
+        throw new AppError('Invalid or expired password reset link. Please request a new one.', 400);
     }
 
-    // Password အသစ်သတ်မှတ်ပြီး Token တွေကို ပြန်ဖျက်
+    const hashedToken = crypto
+        .createHash('sha256')
+        .update(normalizedToken)
+        .digest('hex');
+
+    const user = await User.findOne({
+        resetPasswordToken: hashedToken,
+        resetPasswordExpire: { $gt: new Date() },
+    }).select('+resetPasswordToken +resetPasswordExpire');
+
+    if (!user) {
+        throw new AppError('Invalid or expired password reset link. Please request a new one.', 400);
+    }
+
+    if (user.status !== 'active') {
+        user.resetPasswordToken = undefined;
+        user.resetPasswordExpire = undefined;
+        await user.save({ validateBeforeSave: false });
+        throw new AppError(getInactiveAccountMessage(user.status), 403);
+    }
+
     user.password = newPassword;
     user.resetPasswordToken = undefined;
     user.resetPasswordExpire = undefined;
+    // Revoke all active sessions so compromised devices must re-authenticate
+    user.sessions = [];
+
+    // Completing email-based reset proves mailbox ownership
+    if (!user.isVerified) {
+        user.isVerified = true;
+        user.verificationOTP = undefined;
+        user.otpExpires = undefined;
+    }
 
     await user.save();
 
