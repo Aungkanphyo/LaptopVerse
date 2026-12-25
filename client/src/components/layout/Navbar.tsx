@@ -7,6 +7,7 @@ import { useLogoutMutation } from "../../features/auth/authApiSlice";
 import { logout } from "../../features/auth/authSlice";
 import { AiAdvisorModal } from "@/features/ai/components/AiAdvisorModal";
 import { BrandLogo } from "../common/BrandLogo";
+import { LogoutConfirmDialog } from "../common/LogoutConfirmDialog";
 import Search from "./Search";
 import { UserMenuDropdown } from "./UserMenuDropdown";
 
@@ -60,6 +61,7 @@ const Navbar = () => {
     const [logoutUser, { isLoading: isLoggingOut }] = useLogoutMutation();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [isScrolled, setIsScrolled] = useState(false);
+    const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState(false);
 
     const cartCount = cartItems.reduce((acc, item) => acc + item.qty, 0);
 
@@ -79,13 +81,14 @@ const Navbar = () => {
         setMobileMenuOpen(false);
     }, [pathname, search, hash]);
 
-    const handleLogout = async () => {
+    const handleConfirmLogout = async () => {
         try {
             await logoutUser({}).unwrap();
         } catch (error) {
             console.error("Logout failed:", error);
         } finally {
             dispatch(logout());
+            setIsLogoutDialogOpen(false);
             navigate("/login");
         }
     };
@@ -103,6 +106,7 @@ const Navbar = () => {
         }`;
 
     return (
+        <>
         <header
             className={`sticky top-0 z-50 border-b transition-all duration-300 ${isScrolled || mobileMenuOpen
                     ? "bg-[#0a0d18]/80 backdrop-blur-xl border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.35)]"
@@ -180,7 +184,7 @@ const Navbar = () => {
                             <div className="ml-0.5">
                                 <UserMenuDropdown
                                     user={user}
-                                    onLogout={handleLogout}
+                                    onLogout={() => setIsLogoutDialogOpen(true)}
                                     isLoggingOut={isLoggingOut}
                                 />
                             </div>
@@ -238,6 +242,15 @@ const Navbar = () => {
                 </div>
             )}
         </header>
+
+        <LogoutConfirmDialog
+            open={isLogoutDialogOpen}
+            onOpenChange={setIsLogoutDialogOpen}
+            onConfirm={handleConfirmLogout}
+            isLoggingOut={isLoggingOut}
+            description="Are you sure you want to log out of your account? You will need to log in again to access your profile and orders."
+        />
+        </>
     );
 };
 
