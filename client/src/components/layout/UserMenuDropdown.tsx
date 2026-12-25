@@ -92,17 +92,17 @@ export const UserMenuDropdown = ({
 
                     {/* Menu Links */}
                     <div className="p-1.5 space-y-0.5">
-                        <Link
-                            to="/profile"
-                            role="menuitem"
-                            onClick={() => setOpen(false)}
-                            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-slate-200 hover:bg-slate-800/80 hover:text-white transition-colors"
-                        >
-                            <UserIcon className="size-4 text-slate-400" />
-                            <span>My Profile</span>
-                        </Link>
-
-                        {isAdminOrManager && (
+                        {!isAdminOrManager ? (
+                            <Link
+                                to="/profile"
+                                role="menuitem"
+                                onClick={() => setOpen(false)}
+                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-slate-200 hover:bg-slate-800/80 hover:text-white transition-colors"
+                            >
+                                <UserIcon className="size-4 text-slate-400" />
+                                <span>My Profile</span>
+                            </Link>
+                        ) : (
                             <Link
                                 to="/admin/products"
                                 role="menuitem"

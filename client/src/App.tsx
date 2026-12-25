@@ -33,6 +33,7 @@ import AdminDashboard from "./pages/admin/AdminDashboard";
 import UserManagement from "./pages/admin/UserManagement";
 import ActivityLogs from "./pages/admin/ActivityLogs";
 import AdminOnlyRoute from "./components/layout/AdminOnlyRoute";
+import CustomerOnlyRoute from "./components/layout/CustomerOnlyRoute";
 
 const router = createBrowserRouter([
     {
@@ -80,8 +81,13 @@ const router = createBrowserRouter([
                 element: <PaymentScreen />
             },
             {
-                path: "/profile",
-                element: <Profile />,
+                element: <CustomerOnlyRoute />,
+                children: [
+                    {
+                        path: "profile",
+                        element: <Profile />,
+                    },
+                ],
             },
             {
                 path: "buying-guides",
