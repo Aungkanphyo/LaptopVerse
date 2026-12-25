@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import { ShieldCheck, Truck, RotateCcw, Bot, Laptop, Headphones } from 'lucide-react';
+import { ShieldCheck, Truck, Bot, Laptop, Headphones } from 'lucide-react';
 import type { ProductType } from '@/types/product.types';
 
 const HeroSection = () => {
@@ -56,7 +56,7 @@ const HeroSection = () => {
                 </div>
 
                 {/* Feature Cards Grid */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-10">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-10">
                     <div className="p-4 rounded-2xl bg-[#0e1322]/80 border border-slate-800/80 backdrop-blur-md flex items-center gap-3 text-left">
                         <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-400 shrink-0">
                             <ShieldCheck className="size-5" />
@@ -74,16 +74,6 @@ const HeroSection = () => {
                         <div>
                             <h4 className="text-xs font-bold text-white">Express Delivery</h4>
                             <p className="text-[11px] text-slate-400">Safe &amp; Insured Shipping</p>
-                        </div>
-                    </div>
-
-                    <div className="p-4 rounded-2xl bg-[#0e1322]/80 border border-slate-800/80 backdrop-blur-md flex items-center gap-3 text-left">
-                        <div className="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-400 shrink-0">
-                            <RotateCcw className="size-5" />
-                        </div>
-                        <div>
-                            <h4 className="text-xs font-bold text-white">Easy Returns</h4>
-                            <p className="text-[11px] text-slate-400">30-Day Hassle-Free</p>
                         </div>
                     </div>
 
