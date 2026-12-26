@@ -2,7 +2,7 @@ import { Router } from "express";
 import * as productController from "../controllers/product.controller";
 import { authorize, protect } from "../middlewares/auth.middleware";
 import { upload } from "../middlewares/upload.middleware";
-import { createProductSchema, updateProductSchema, validate, ValidationSource } from "../middlewares/validation";
+import { createProductSchema, productReviewSchema, updateProductSchema, validate, ValidationSource } from "../middlewares/validation";
 
 const router = Router();
 
@@ -13,7 +13,11 @@ router.route('/').get(productController.getAllProducts);
 router.route('/reviews').get(productController.getProductReviews);
 
 // User Routes
-router.route('/review').put(protect, productController.createProductReview); // Only logged-in users can leave a review
+router.route('/review').put(
+    protect,
+    validate(productReviewSchema, ValidationSource.BODY),
+    productController.createProductReview
+); // Only logged-in users can leave a review
 
 // DELETE /api/v1/products/reviews
 router.route('/reviews').delete(protect, productController.deleteReview);

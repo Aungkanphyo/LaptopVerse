@@ -4,6 +4,8 @@ import { AppError } from '../utils/error.utils';
 import { InquiryStatus } from '../types/inquiry.types';
 import { asyncHandler } from '../utils/asyncHandler';
 import sendEmail from '../utils/sendEmail';
+import { escapeRegex } from '../utils/apiFeatures.utils';
+import { escapeHtml } from '../utils/emailTemplates';
 
 // @desc    Submit a new contact inquiry (Public)
 // @route   POST /api/v1/inquiries
@@ -43,7 +45,7 @@ export const getInquiries = asyncHandler(async (req: Request, res: Response) => 
   }
 
   if (search) {
-    const searchRegex = new RegExp(String(search).trim(), 'i');
+    const searchRegex = new RegExp(escapeRegex(String(search).trim().slice(0, 100)), 'i');
     filter.$or = [{ name: searchRegex }, { email: searchRegex }, { message: searchRegex }];
   }
 
@@ -120,26 +122,30 @@ export const replyInquiry = asyncHandler(async (req: Request, res: Response) => 
     throw new AppError('Inquiry not found', 404);
   }
 
-  // HTML Email Template for professional layout
+  const safeName = escapeHtml(inquiry.name);
+  const safeReplyMessage = escapeHtml(replyMessage.trim());
+  const safeOriginalMessage = escapeHtml(inquiry.message);
+
+  // HTML Email Template with escaped user & admin content
   const emailHtml = `
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
       <div style="background-color: #0f172a; color: #ffffff; padding: 20px; text-align: center;">
         <h2 style="margin: 0; font-size: 20px;">LaptopVerse Support</h2>
       </div>
       <div style="padding: 24px; background-color: #ffffff;">
-        <p>Dear <strong>${inquiry.name}</strong>,</p>
+        <p>Dear <strong>${safeName}</strong>,</p>
         <p>Thank you for reaching out to us. Here is our response regarding your inquiry:</p>
         
         <div style="background-color: #f8fafc; border-left: 4px solid #2563eb; padding: 16px; margin: 20px 0; border-radius: 4px;">
-          <p style="margin: 0; white-space: pre-wrap; font-size: 14px; color: #1e293b;">${replyMessage}</p>
+          <p style="margin: 0; white-space: pre-wrap; font-size: 14px; color: #1e293b;">${safeReplyMessage}</p>
         </div>
 
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
         
         <div style="font-size: 12px; color: #64748b;">
           <p style="margin-bottom: 4px;"><strong>Your Message:</strong></p>
-          <blockquote style="margin: 0; padding-left: 10px; border-left: 2px solid #cbd5e1; italic;">
-            "${inquiry.message}"
+          <blockquote style="margin: 0; padding-left: 10px; border-left: 2px solid #cbd5e1; font-style: italic;">
+            "${safeOriginalMessage}"
           </blockquote>
         </div>
       </div>

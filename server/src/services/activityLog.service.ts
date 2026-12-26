@@ -1,15 +1,34 @@
-import ActivityLog from "../models/activityLog.model";
+import mongoose from 'mongoose';
+import ActivityLog from '../models/activityLog.model';
 
-export const getActivityLogs = async (page: number = 1, limit: number = 20, filters: any = {}) => {
-    const skip = (page -1) * limit;
+const MAX_LIMIT = 100;
 
-    // search & filter logic
-    const query: any = {};
-    if (filters.action) query.action = filters.action;
-    if (filters.resource) query.resource = filters.resource;
-    if (filters.adminId) query.admin = filters.adminId;
+interface ActivityLogFilters {
+    action?: unknown;
+    resource?: unknown;
+    adminId?: unknown;
+}
 
-    // Parallel Execution with for performance
+export const getActivityLogs = async (
+    rawPage: number = 1,
+    rawLimit: number = 20,
+    filters: ActivityLogFilters = {}
+) => {
+    const page = Math.max(1, Number.isFinite(rawPage) ? Math.floor(rawPage) : 1);
+    const limit = Math.min(MAX_LIMIT, Math.max(1, Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 20));
+    const skip = (page - 1) * limit;
+
+    const query: Record<string, unknown> = {};
+    if (typeof filters.action === 'string' && filters.action.trim()) {
+        query.action = filters.action.trim();
+    }
+    if (typeof filters.resource === 'string' && filters.resource.trim()) {
+        query.resource = filters.resource.trim();
+    }
+    if (typeof filters.adminId === 'string' && mongoose.isValidObjectId(filters.adminId)) {
+        query.admin = new mongoose.Types.ObjectId(filters.adminId);
+    }
+
     const [logs, total] = await Promise.all([
         ActivityLog.find(query)
             .populate('admin', 'fullName email')
@@ -17,7 +36,7 @@ export const getActivityLogs = async (page: number = 1, limit: number = 20, filt
             .skip(skip)
             .limit(limit)
             .lean(),
-        ActivityLog.countDocuments(query)
+        ActivityLog.countDocuments(query),
     ]);
 
     return {
@@ -27,7 +46,7 @@ export const getActivityLogs = async (page: number = 1, limit: number = 20, filt
             page,
             pages: Math.ceil(total / limit),
             hasNextPage: page * limit < total,
-            hasPrevPage: page > 1
-        }
+            hasPrevPage: page > 1,
+        },
     };
 };
