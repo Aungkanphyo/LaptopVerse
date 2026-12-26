@@ -417,6 +417,6 @@ export const deleteProductReview = async (
             ratings: calculateAverageRating(updatedReviews),
             numOfReviews: updatedReviews.length,
         },
-        { new: true }
+        { returnDocument: 'after' }
     );
 };

@@ -91,7 +91,7 @@ export const updateInquiryStatus = asyncHandler(async (req: Request, res: Respon
   if (adminNotes !== undefined) updateData.adminNotes = adminNotes;
 
   const inquiry = await Inquiry.findByIdAndUpdate(id, updateData, {
-    new: true,
+    returnDocument: 'after',
     runValidators: true,
   }).lean();
 

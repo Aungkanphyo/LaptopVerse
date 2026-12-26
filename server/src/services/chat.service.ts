@@ -194,7 +194,7 @@ export class ChatService {
         const conversation = await Conversation.findByIdAndUpdate(
             conversationId,
             { $set: { status } },
-            { new: true }
+            { returnDocument: 'after' }
         ).populate({
             path: 'userId',
             select: 'fullName email',

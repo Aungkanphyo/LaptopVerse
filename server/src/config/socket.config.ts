@@ -324,7 +324,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
                 const updatedConv = await Conversation.findByIdAndUpdate(
                     conversationId,
                     { $set: { lastMessage: newPreview } },
-                    { new: true }
+                    { returnDocument: 'after' }
                 ).select('lastMessage lastMessageAt unreadCountAdmin unreadCountUser updatedAt status');
 
                 if (updatedConv) {
@@ -441,7 +441,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
                     $inc: { unreadCountAdmin: 1 },
                 };
 
-                const updatedConversation = await Conversation.findByIdAndUpdate(conversationId, updateQuery, { new: true }).select('lastMessage lastMessageAt unreadCountAdmin unreadCountUser updatedAt status');
+                const updatedConversation = await Conversation.findByIdAndUpdate(conversationId, updateQuery, { returnDocument: 'after' }).select('lastMessage lastMessageAt unreadCountAdmin unreadCountUser updatedAt status');
 
                 if (!updatedConversation) {
                     throw new Error('Failed to update conversation metadata.');
