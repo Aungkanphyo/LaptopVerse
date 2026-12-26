@@ -346,3 +346,70 @@ export const updateUserStatusSchema = z.object({
         error: "Status must be 'active', 'banned', or 'deactivated'",
     }),
 });
+
+// Public Contact Inquiry Schema
+export const createInquirySchema = z.object({
+    name: z
+        .string({ error: 'Name is required' })
+        .trim()
+        .min(2, 'Name must be at least 2 characters')
+        .max(100, 'Name cannot exceed 100 characters'),
+    email: z
+        .string({ error: 'Email is required' })
+        .trim()
+        .toLowerCase()
+        .pipe(z.email('Invalid email address')),
+    message: z
+        .string({ error: 'Message is required' })
+        .trim()
+        .min(5, 'Message must be at least 5 characters')
+        .max(2000, 'Message cannot exceed 2000 characters'),
+});
+
+// Profile & Password Update Schemas
+export const updateProfileSchema = z.object({
+    fullName: z
+        .string({ error: 'Full name is required' })
+        .trim()
+        .min(2, 'Full name must be at least 2 characters')
+        .max(100, 'Full name cannot exceed 100 characters'),
+    email: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .pipe(z.email('Invalid email address'))
+        .optional(),
+});
+
+export const updatePasswordSchema = z.object({
+    oldPassword: z
+        .string({ error: 'Current password is required' })
+        .min(1, 'Current password is required'),
+    newPassword: strongPasswordSchema,
+});
+
+export const verify2FALoginSchema = z.object({
+    twoFactorToken: z
+        .string({ error: '2FA session token is required. Please sign in again.' })
+        .min(1, '2FA session token is required. Please sign in again.'),
+    token: z
+        .string({ error: '2FA verification code is required' })
+        .trim()
+        .regex(/^\d{6}$/, '2FA code must be exactly 6 digits'),
+});
+
+export const productReviewSchema = z.object({
+    productId: z
+        .string({ error: 'Product ID is required' })
+        .trim()
+        .min(1, 'Product ID is required'),
+    rating: z.coerce
+        .number({ error: 'Rating must be a valid number' })
+        .min(1, 'Rating must be at least 1')
+        .max(5, 'Rating cannot exceed 5'),
+    comment: z
+        .string({ error: 'Review comment is required' })
+        .trim()
+        .min(1, 'Review comment cannot be empty')
+        .max(1000, 'Review comment cannot exceed 1000 characters'),
+});

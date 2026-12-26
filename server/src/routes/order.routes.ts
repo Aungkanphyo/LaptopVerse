@@ -2,12 +2,12 @@ import { Router } from "express";
 import { authorize, optionalAuth, protect } from "../middlewares/auth.middleware";
 import { getAllOrders, getSingleOrder, myOrders, newOrder, trackOrder, updateOrder, verifyPayment } from "../controllers/order.controller";
 import { upload } from "../middlewares/upload.middleware";
-import { trackOrderLimiter } from "../middlewares/rateLimiter.middleware";
+import { orderCreateLimiter, trackOrderLimiter } from "../middlewares/rateLimiter.middleware";
 
 const router = Router();
 
 // User Routes
-router.route('/new').post(optionalAuth, upload.single('slipFile'), newOrder); // Allow both login users and guest users to create an order
+router.route('/new').post(orderCreateLimiter, optionalAuth, upload.single('slipFile'), newOrder); // Allow both login users and guest users to create an order
 router.route('/track').post(trackOrderLimiter, trackOrder); // Public Order Tracking Endpoint
 router.route('/my/orders').get(protect, myOrders); // GET /api/v1/orders/my/orders
 

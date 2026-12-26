@@ -1,54 +1,57 @@
-import { NextFunction, Request, Response } from "express";
-import { AppError } from "../utils/error.utils";
+import { NextFunction, Request, Response } from 'express';
+import multer from 'multer';
+import { AppError } from '../utils/error.utils';
 
 export const errorHandler = (
     err: Error,
-    req: Request,
+    _req: Request,
     res: Response,
-    next: NextFunction
+    _next: NextFunction
 ) => {
-    let statusCode = 500; // Default Server Error
+    let statusCode = 500;
     let message = 'Internal Server Error';
-    let errors = undefined;
+    let errors: Array<{ field: string; message: string }> | undefined = undefined;
 
-    // AppError (Custom, Operational Errors) ကို ကိုင်တွယ်ခြင်း
     if (err instanceof AppError) {
         statusCode = err.statusCode;
         message = err.message;
-    }
-
-    // Mongoose Cast Error (e.g., Invalid ID format)
-    else if(err.name === 'CastError') {
-        statusCode = 400; // Bad Request
-        message = `Invalid ID format for path: ${(err as any).path}`;
-    }
-
-    // Mongoose Validation Error (e.g., Missing required field, min/max constraint)
-    else if(err.name === 'ValidationError' && (err as any).errors) {
-        statusCode = 400; // Bad Request
-        const validationErrors = Object.values((err as any).errors).map((e: any) => ({
+    } else if (err instanceof multer.MulterError) {
+        statusCode = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+        message =
+            err.code === 'LIMIT_FILE_SIZE'
+                ? 'Uploaded file exceeds the 5MB size limit.'
+                : `File upload error: ${err.message}`;
+    } else if (err instanceof SyntaxError && 'body' in err) {
+        statusCode = 400;
+        message = 'Invalid JSON payload.';
+    } else if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+        statusCode = 401;
+        message = 'Invalid or expired authentication token.';
+    } else if (err.name === 'CastError') {
+        statusCode = 400;
+        message = `Invalid ID format for path: ${(err as { path?: string }).path || 'id'}`;
+    } else if (err.name === 'ValidationError' && 'errors' in err && err.errors && typeof err.errors === 'object') {
+        statusCode = 400;
+        const fieldErrors = err.errors as Record<string, { path: string; message: string }>;
+        const validationErrors = Object.values(fieldErrors).map((e) => ({
             field: e.path,
             message: e.message,
         }));
         message = validationErrors.map((e) => e.message).join(', ') || 'Validation Error';
         errors = validationErrors;
+    } else if (err.name === 'MongoServerError' && (err as { code?: number }).code === 11000) {
+        statusCode = 409;
+        const keyValue = (err as { keyValue?: Record<string, unknown> }).keyValue;
+        const field = keyValue ? Object.keys(keyValue)[0] : 'field';
+        message = `Duplicate value for '${field}'. Please use another value.`;
     }
 
-    // Mongoose Duplicate Key Error (e.g., Unique email is already taken)
-    else if(err.name === 'MongoServerError' && (err as any).code === 11000) {
-        statusCode = 409; // Conflict
-        const value = Object.values((err as any).keyValue)[0];
-        message = `Duplicate field value: '${value}'. Please use another value.`;
-    }
-
-    // Display Error Stack only in Development (Environment)
     const isDevelopment = process.env.NODE_ENV === 'development';
 
-    // Final Response
     res.status(statusCode).json({
         success: false,
-        message: message,
-        errors: errors, // Currently only MongoServerError provides custom errors array
-        stack: isDevelopment ? err.stack : undefined, // show stacktrace in development
+        message,
+        errors,
+        stack: isDevelopment ? err.stack : undefined,
     });
-}
+};

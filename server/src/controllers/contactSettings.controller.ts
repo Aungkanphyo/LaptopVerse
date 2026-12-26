@@ -6,10 +6,10 @@ export const getContactSettings = asyncHandler(async (req: Request, res: Respons
   let settings = await ContactSettings.findOne().lean();
   if (!settings) {
     settings = {
-      email: "aungkanphyo1920095@gmail.com",
-      phone: "+959798526456",
-      address: "100 Tech Plaza, Silicon Hub, Yangon",
-      workingHours: "Mon - Sat: 9:00 AM - 6:00 PM",
+      email: process.env.DEFAULT_CONTACT_EMAIL || "support@laptopverse.example",
+      phone: process.env.DEFAULT_CONTACT_PHONE || "+00 000 000 0000",
+      address: process.env.DEFAULT_CONTACT_ADDRESS || "Demo Storefront Address",
+      workingHours: process.env.DEFAULT_CONTACT_HOURS || "Mon - Sat: 9:00 AM - 6:00 PM",
     } as any;
   }
   res.status(200).json({ success: true, settings });
