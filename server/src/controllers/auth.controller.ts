@@ -9,11 +9,40 @@ import {
     IVerifyOtpInput,
 } from "../types/auth.types";
 import * as authService from '../services/auth.service';
-import { clearTokensFromCookie, generateAccessToken, sendTokenAsCookie, setAccessTokenCookie, verifyRefreshToken } from "../utils/jwt.utils";
+import {
+    clearTokensFromCookie,
+    generateAccessToken,
+    sendTokenAsCookie,
+    setAccessTokenCookie,
+    signTwoFactorPendingToken,
+    TokenPayload,
+    verifyAccessToken,
+    verifyRefreshToken,
+    verifyTwoFactorPendingToken,
+} from "../utils/jwt.utils";
+import { getClientUrl } from "../config/env.config";
 import User, { IUserDocument } from "../models/user.model";
 import { AppError } from "../utils/error.utils";
-import { JwtPayload } from "jsonwebtoken";
 import { authenticator } from "otplib";
+
+const SESSION_ACTIVITY_UPDATE_INTERVAL_MS = 5 * 60 * 1000;
+
+/**
+ * Persists a bounded session entry on the user and issues session-bound auth cookies.
+ */
+const issueUserSession = async (
+    req: Request,
+    res: Response,
+    user: IUserDocument
+): Promise<{ accessToken: string; sessionId: string }> => {
+    const userAgent = req.headers['user-agent'] || 'Unknown Device';
+    const ip = req.ip || req.socket.remoteAddress || 'Unknown IP';
+    const sessionId = user.createSession(userAgent, ip);
+    await user.save();
+
+    const { accessToken } = sendTokenAsCookie(res, user, sessionId);
+    return { accessToken, sessionId };
+};
 
 /**
  * @desc Registering a New User (POST /api/v1/auth/register)
@@ -43,7 +72,7 @@ export const verifyEmail = asyncHandler(async (req: Request<{}, {}, IVerifyOtpIn
     const { email, otp } = req.body;
     const user = await authService.verifyEmailOTP(email, otp);
 
-    const { accessToken } = sendTokenAsCookie(res, user);
+    const { accessToken } = await issueUserSession(req, res, user);
 
     res.status(200).json({
         success: true,
@@ -70,7 +99,7 @@ export const resendOTP = asyncHandler(async (req: Request<{}, {}, IResendOtpInpu
 
     res.status(200).json({
         success: true,
-        message: 'A new OTP has been sent to your email.',
+        message: 'If an unverified account exists with that email, a new verification code has been sent.',
     });
 });
 
@@ -85,24 +114,18 @@ export const login = asyncHandler(async (req: Request<{}, {}, ILoginInput>, res:
     // call login logic from service layer
     const user = await authService.loginUser(data);
     if (user.twoFactorEnabled) {
+        const twoFactorToken = signTwoFactorPendingToken(
+            user._id.toString(),
+            user.tokenVersion ?? 0
+        );
         return res.status(200).json({
             success: true,
             require2FA: true,
             message: 'Please enter your 2FA authentication code',
-            userId: user._id
+            twoFactorToken,
         });
     }
-    const userAgent = req.headers['user-agent'] || 'Unknown Device';
-    const ip = req.ip || req.socket.remoteAddress || 'Unknown IP';
-    user.sessions.push({
-        userAgent,
-        ip,
-        lastActive: new Date()
-    } as any);
-
-    await user.save();
-
-    const { accessToken } = sendTokenAsCookie(res, user);
+    const { accessToken } = await issueUserSession(req, res, user);
 
     res.status(200).json({
         success: true,
@@ -124,21 +147,40 @@ export const login = asyncHandler(async (req: Request<{}, {}, ILoginInput>, res:
  * @route   POST /api/v1/auth/login/2fa
  * @access  Public
  */
-export const verify2FALogin = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { userId, token } = req.body;
+const MAX_2FA_ATTEMPTS = 5;
+const TWO_FACTOR_LOCK_MS = 15 * 60 * 1000;
 
-    if (!userId || !token) {
-        return next(new AppError('User ID and 2FA code are required', 400));
+export const verify2FALogin = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const { twoFactorToken, token } = req.body;
+
+    let pendingPayload;
+    try {
+        pendingPayload = verifyTwoFactorPendingToken(twoFactorToken);
+    } catch {
+        return next(new AppError('2FA session expired or invalid. Please sign in again.', 401));
     }
 
-    const user = await User.findById(userId).select('+twoFactorSecret +lastUsed2FAToken +twoFactorEnabled');
+    const user = await User.findById(pendingPayload.id).select(
+        '+twoFactorSecret +lastUsed2FAToken +twoFactorEnabled +twoFactorAttempts +twoFactorLockUntil'
+    );
     if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
         return next(new AppError('Invalid 2FA authentication request', 400));
+    }
+
+    if ((pendingPayload.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+        return next(new AppError('2FA session invalidated. Please sign in again.', 401));
     }
 
     if (user.status !== 'active') {
         return next(new AppError(authService.getInactiveAccountMessage(user.status), 403));
     }
+
+    if (user.twoFactorLockUntil && user.twoFactorLockUntil.getTime() > Date.now()) {
+        return next(
+            new AppError('Too many failed 2FA attempts. Account temporarily locked for 15 minutes.', 429)
+        );
+    }
+
     const cleanToken = String(token).trim().replace(/\s+/g, '');
     // Anti-Replay Attack Check
     if (user.lastUsed2FAToken === cleanToken) {
@@ -155,22 +197,26 @@ export const verify2FALogin = asyncHandler(async (req: Request, res: Response, n
     });
 
     if (!isValid) {
+        const nextAttempts = (user.twoFactorAttempts ?? 0) + 1;
+        if (nextAttempts >= MAX_2FA_ATTEMPTS) {
+            user.twoFactorAttempts = 0;
+            user.twoFactorLockUntil = new Date(Date.now() + TWO_FACTOR_LOCK_MS);
+            await user.save({ validateBeforeSave: false });
+            return next(
+                new AppError('Too many failed 2FA attempts. Account temporarily locked for 15 minutes.', 429)
+            );
+        }
+        user.twoFactorAttempts = nextAttempts;
+        await user.save({ validateBeforeSave: false });
         return next(new AppError('Invalid or expired 2FA code. Please try again.', 400));
     }
-    // Update last used token to prevent reuse
+
+    // Reset lockout counters & save anti-replay token
+    user.twoFactorAttempts = 0;
+    user.twoFactorLockUntil = undefined;
     user.lastUsed2FAToken = cleanToken;
 
-    const userAgent = req.headers['user-agent'] || 'Unknown Device';
-    const ip = req.ip || req.socket.remoteAddress || 'Unknown IP';
-    user.sessions.push({
-        userAgent,
-        ip,
-        lastActive: new Date()
-    } as any);
-
-    await user.save();
-
-    const { accessToken } = sendTokenAsCookie(res, user);
+    const { accessToken } = await issueUserSession(req, res, user);
 
     res.status(200).json({
         success: true,
@@ -198,7 +244,7 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
         return next(new AppError('Refresh token missing. Please log in again.', 401));
     }
 
-    let decoded: JwtPayload | string;
+    let decoded: TokenPayload;
     try {
         decoded = verifyRefreshToken(refreshToken);
     } catch (error) {
@@ -206,7 +252,7 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
         return next(new AppError('Invalid or expired refresh token. Please log in again.', 401));
     }
 
-    if (typeof decoded !== 'string' && decoded.id) {
+    if (decoded && decoded.id && decoded.sid) {
         const user = await User.findById(decoded.id);
 
         if (!user) {
@@ -219,8 +265,27 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
             return next(new AppError(authService.getInactiveAccountMessage(user.status), 403));
         }
 
-        // Generate a new Access Token and update both HttpOnly cookie and JSON response
-        const accessToken = generateAccessToken(user._id.toString(), user.role);
+        const tokenVersionMatches = (decoded.tv ?? 0) === (user.tokenVersion ?? 0);
+        const activeSession = user.sessions.find((s) => s._id.toString() === decoded.sid);
+        if (!tokenVersionMatches || !activeSession) {
+            clearTokensFromCookie(res);
+            return next(new AppError('Session has been revoked or expired. Please log in again.', 401));
+        }
+
+        // Throttled update of session lastActive timestamp
+        const now = Date.now();
+        if (now - new Date(activeSession.lastActive).getTime() > SESSION_ACTIVITY_UPDATE_INTERVAL_MS) {
+            activeSession.lastActive = new Date(now);
+            await user.save({ validateBeforeSave: false });
+        }
+
+        // Generate a new Access Token bound to the same session & tokenVersion
+        const accessToken = generateAccessToken(
+            user._id.toString(),
+            user.role,
+            decoded.sid,
+            user.tokenVersion ?? 0
+        );
         setAccessTokenCookie(res, accessToken);
 
         res.status(200).json({
@@ -238,7 +303,7 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
         });
     } else {
         clearTokensFromCookie(res);
-        return next(new AppError('Invalid token structure.', 401));
+        return next(new AppError('Invalid or outdated session token. Please log in again.', 401));
     }
 });
 
@@ -248,28 +313,68 @@ export const refreshToken = asyncHandler(async (req: Request, res: Response, nex
  */
 export const googleCallback = asyncHandler(async (req: Request, res: Response) => {
     const user = req.user as IUserDocument;
+    const clientUrl = getClientUrl();
 
     if (!user) {
-        res.redirect(`${process.env.CLIENT_URL}/login?error=Google authentication failed`);
+        res.redirect(`${clientUrl}/login?error=${encodeURIComponent('Google authentication failed')}`);
         return;
     }
 
     if (user.status !== 'active') {
         const message = encodeURIComponent(authService.getInactiveAccountMessage(user.status));
-        res.redirect(`${process.env.CLIENT_URL}/login?error=${message}`);
+        res.redirect(`${clientUrl}/login?error=${message}`);
         return;
     }
 
-    sendTokenAsCookie(res, user);
-    res.redirect(`${process.env.CLIENT_URL}?auth=success`);
+    await issueUserSession(req, res, user);
+    res.redirect(`${clientUrl}?auth=success`);
 });
 
 /**
  * @desc User Logout (POST /api/v1/auth/logout)
- * @access Public (Client should clear cookies)
+ * Revokes the current session server-side (best effort) and clears auth cookies.
+ * @access Public
  */
 export const logout = asyncHandler(async (req: Request, res: Response) => {
-    clearTokensFromCookie(res);
+    try {
+        let userId: string | undefined;
+        let sessionId: string | undefined;
+
+        const refreshCookie = req.cookies?.refreshToken as string | undefined;
+        const bearerToken = req.headers.authorization?.startsWith('Bearer ')
+            ? req.headers.authorization.split(' ')[1]?.trim()
+            : undefined;
+        const accessCookie = req.cookies?.accessToken as string | undefined;
+
+        if (refreshCookie) {
+            try {
+                const decoded = verifyRefreshToken(refreshCookie);
+                userId = decoded.id;
+                sessionId = decoded.sid;
+            } catch {
+                // Ignore expired/invalid refresh token during logout
+            }
+        }
+
+        if ((!userId || !sessionId) && (bearerToken || accessCookie)) {
+            try {
+                const decoded = verifyAccessToken((bearerToken || accessCookie) as string);
+                userId = decoded.id;
+                sessionId = decoded.sid;
+            } catch {
+                // Ignore expired/invalid access token during logout
+            }
+        }
+
+        if (userId && sessionId) {
+            await User.updateOne(
+                { _id: userId },
+                { $pull: { sessions: { _id: sessionId } } }
+            );
+        }
+    } finally {
+        clearTokensFromCookie(res);
+    }
 
     res.status(200).json({
         success: true,

@@ -12,7 +12,8 @@ import type {
     ISession 
 } from "@/types/auth.types";
 import { apiSlice } from "../../app/services/apiSlice";
-import { updateAvatarState, updateUserProfileState } from "./authSlice";
+import type { RootState } from "@/app/store";
+import { setCredentials, updateAvatarState, updateUserProfileState } from "./authSlice";
 
 export const authApiSlice = apiSlice.injectEndpoints({
     endpoints: (builder) => ({
@@ -131,12 +132,23 @@ export const authApiSlice = apiSlice.injectEndpoints({
                 }
             },
         }),
-        updatePassword: builder.mutation<{ success: boolean; message: string }, IUpdatePasswordPayload>({
+        updatePassword: builder.mutation<{ success: boolean; message: string; accessToken?: string }, IUpdatePasswordPayload>({
             query: (passwords) => ({
                 url: '/auth/password/update',
                 method: 'PUT',
                 body: passwords,
             }),
+            async onQueryStarted(_arg, { dispatch, getState, queryFulfilled }) {
+                try {
+                    const { data } = await queryFulfilled;
+                    const currentUser = (getState() as RootState).auth.user;
+                    if (data.accessToken && currentUser) {
+                        dispatch(setCredentials({ user: currentUser, accessToken: data.accessToken }));
+                    }
+                } catch {
+                    // Ignore mutation errors handled by component
+                }
+            },
         }),
         setup2FA: builder.mutation<ISetup2FAResponse, void>({
             query: () => ({

@@ -6,16 +6,22 @@ import {
     registerSchema,
     resendOtpSchema,
     resetPasswordSchema,
+    updatePasswordSchema,
+    updateProfileSchema,
     validate,
     ValidationSource,
+    verify2FALoginSchema,
     verifyOtpSchema,
 } from "../middlewares/validation";
 import {
     authLimiter,
+    authRefreshLimiter,
     forgotPasswordLimiter,
+    passwordChangeLimiter,
     resetPasswordLimiter,
     twoFactorLimiter,
 } from "../middlewares/rateLimiter.middleware";
+import { getClientUrl } from "../config/env.config";
 import * as userController from '../controllers/user.controller';
 import { protect } from "../middlewares/auth.middleware";
 import { upload } from "../middlewares/upload.middleware";
@@ -25,12 +31,23 @@ const router = Router();
 
 // User Profile Routes (Protected)
 router.get('/me', protect, userController.getUserProfile);
-router.put('/me/update', protect, userController.updateProfile);
+router.put(
+    '/me/update',
+    protect,
+    validate(updateProfileSchema, ValidationSource.BODY),
+    userController.updateProfile
+);
 
 // Avatar Upload & Delete
 router.put('/avatar/upload', protect, upload.single('avatar'), userController.updateAvatar);
 router.delete('/avatar', protect, userController.deleteAvatar);
-router.put('/password/update', protect, userController.updatePassword);
+router.put(
+    '/password/update',
+    protect,
+    passwordChangeLimiter,
+    validate(updatePasswordSchema, ValidationSource.BODY),
+    userController.updatePassword
+);
 
 // Two-Factor Authentication (2FA) Routes
 router.post('/2fa/setup', protect, twoFactorLimiter, userController.setup2FA);
@@ -73,12 +90,18 @@ router.post(
     authController.login
 );
 
-router.post('/login/2fa', twoFactorLimiter, authController.verify2FALogin);
+router.post(
+    '/login/2fa',
+    twoFactorLimiter,
+    validate(verify2FALoginSchema, ValidationSource.BODY),
+    authController.verify2FALogin
+);
 
 // Silent Refresh Flow: Refresh Access Token Route
 // POST /api/v1/auth/refresh
 router.post(
     '/refresh',
+    authRefreshLimiter,
     authController.refreshToken
 );
 
@@ -90,7 +113,12 @@ router.get(
 
 router.get(
     '/google/callback',
-    passport.authenticate('google', { session: false, failureRedirect: `${process.env.CLIENT_URL}/login` }),
+    (req, res, next) => {
+        passport.authenticate('google', {
+            session: false,
+            failureRedirect: `${getClientUrl()}/login?error=${encodeURIComponent('Google authentication failed')}`,
+        })(req, res, next);
+    },
     authController.googleCallback
 );
 

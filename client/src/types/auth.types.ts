@@ -43,7 +43,7 @@ export interface IResendOtpPayload {
 
 export interface IUpdateProfilePayload {
     fullName: string;
-    email: string;
+    email?: string;
 }
 
 export interface IUpdatePasswordPayload {
@@ -56,7 +56,7 @@ export interface IVerify2FAPayload {
 }
 
 export interface ILogin2FAPayload {
-    userId: string;
+    twoFactorToken: string;
     token: string;
 }
 
