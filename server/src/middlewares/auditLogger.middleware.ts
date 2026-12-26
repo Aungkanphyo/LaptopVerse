@@ -1,61 +1,93 @@
-import { NextFunction, Request, Response } from "express";
-import { createLog } from "../services/logger.service";
+import { NextFunction, Request, Response } from 'express';
+import { createLog } from '../services/logger.service';
+
+const SENSITIVE_FIELDS = new Set([
+    'password',
+    'newpassword',
+    'oldpassword',
+    'confirmpassword',
+    'passwordconfirm',
+    'token',
+    'accesstoken',
+    'refreshtoken',
+    'guesttoken',
+    'twofactortoken',
+    'secret',
+    'twofactorsecret',
+    'lastused2fatoken',
+    'otp',
+    'verificationotp',
+    'resettoken',
+    'creditcard',
+    'cardnumber',
+    'cvv',
+    'authorization',
+]);
 
 /**
- * Request Body ထဲက Sensitive ဖြစ်တဲ့ Data တွေကို [REDACTED] နဲ့ အစားထိုးပေးဖို့ Function
+ * Recursively clones and redacts sensitive fields from audit payloads while
+ * guarding against circular references and non-serializable values.
  */
-const maskSensitiveData = (data: any) => {
-    if(!data || typeof data !== 'object') return data;
+const maskSensitiveData = (data: unknown, seen = new WeakSet<object>()): unknown => {
+    if (data === null || data === undefined || typeof data !== 'object') {
+        return data;
+    }
 
-    const sensitiveFields = ["password", "token", "newPassword", "oldPassword", "secret", "creditCard"];
+    if (seen.has(data as object)) {
+        return '[CIRCULAR]';
+    }
+    seen.add(data as object);
 
-    const maskedData = JSON.parse(JSON.stringify(data));
+    if (Array.isArray(data)) {
+        return data.map((item) => maskSensitiveData(item, seen));
+    }
 
-    const mask = (obj: any) => {
-        for (const key in obj) {
-            if(sensitiveFields.includes(key.toLowerCase())) {
-                obj[key] = "[REDACTED]";
-            } else if(typeof obj[key] === 'object' && obj[key] !== null) {
-                mask(obj[key]); // Recursive call for nested objects
-            }
+    const result: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+        if (SENSITIVE_FIELDS.has(key.toLowerCase())) {
+            result[key] = '[REDACTED]';
+        } else if (typeof value === 'object' && value !== null) {
+            result[key] = maskSensitiveData(value, seen);
+        } else {
+            result[key] = value;
         }
-    };
+    }
 
-    mask(maskedData);
-    return maskedData;
+    return result;
 };
 
 export const auditLogger = (req: Request, res: Response, next: NextFunction) => {
-    // Log if it is a GET request but the URL contains 'export' (or Sensitive GETs)
-    const isSensitiveGet = req.method === "GET" && req.originalUrl.includes("export");
+    // Log sensitive GET exports alongside all mutating admin requests
+    const isSensitiveGet = req.method === 'GET' && req.originalUrl.includes('export');
 
-    // Regular GET requests will be skipped, but exports will be recorded.
-    if(req.method === "GET" && !isSensitiveGet) return next();
+    if (req.method === 'GET' && !isSensitiveGet) return next();
 
-    res.on("finish", async() => {
-        if(res.statusCode >= 200 && res.statusCode < 300) {
+    res.on('finish', async () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
             try {
-                const filteredBody = maskSensitiveData(req.body);
+                const detailsPayload =
+                    req.method === 'GET'
+                        ? maskSensitiveData(req.query)
+                        : maskSensitiveData(req.body);
 
                 await createLog({
                     admin: req.userId as string,
-                    action: `${req.method}_${req.baseUrl.split("/").pop()?.toUpperCase()}`,
-                    resource: req.baseUrl.split("/").slice(-1)[0] || "unknown",
+                    action: `${req.method}_${req.baseUrl.split('/').pop()?.toUpperCase()}`,
+                    resource: req.baseUrl.split('/').slice(-1)[0] || 'unknown',
                     resourceId: req.params.id,
-                    ipAddress: req.ip || req.socket.remoteAddress || "",
-                    userAgent: req.headers["user-agent"] || "",
+                    ipAddress: req.ip || req.socket.remoteAddress || '',
+                    userAgent: req.headers['user-agent'] || '',
                     details: {
                         path: req.originalUrl,
-                        body: req.method === "GET" ? req.query : filteredBody, // If GET, Query param will be remembered.
-                        method: req.method
-                    }
+                        body: detailsPayload,
+                        method: req.method,
+                    },
                 });
             } catch (error) {
-                console.error("Audit Log Error:", error);
-                // Audit log မှတ်တဲ့နေရာမှာ error တက်ရင် main logic ကို မထိခိုက်စေဖို့ try-catch သုံးထားတာဖြစ်ပါတယ်
+                console.error('Audit Log Error:', error);
             }
         }
     });
-    
+
     next();
 };

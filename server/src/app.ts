@@ -13,6 +13,8 @@ import orderRouter from './routes/order.routes';
 import paymentRoutes from './routes/payment.routes';
 import adminRoutes from './routes/admin.routes';
 import { globalLimiter } from './middlewares/rateLimiter.middleware';
+import { verifyCsrfOrigin } from './middlewares/csrf.middleware';
+import { getAllowedOrigins, getTrustProxySetting } from './config/env.config';
 import guideRoutes from "./routes/guide.routes";
 import contactSettingsRoutes from "./routes/contactSettings.routes";
 import passport from 'passport';
@@ -28,27 +30,44 @@ import brandRoutes from './routes/brand.routes';
 const app: Express = express();
 const httpServer = createServer(app);
 
+// Trust upstream reverse proxy (Render, Railway, Nginx) so req.ip & rate limits reflect real clients
+app.set('trust proxy', getTrustProxySetting());
+
 // Initialize Socket.IO
 initSocket(httpServer);
 
 // Security Middleware
 app.use(helmet());
 
-// Global Rate Limiting (DDoS Protection)
-app.use('/api', globalLimiter);
-
-// CORS Configuration (To connect with React)
+// CORS Configuration (Environment-driven allowlist for React client)
+const allowedOrigins = new Set(getAllowedOrigins());
 app.use(cors({
-    origin: ['http://localhost:5173'],
-    credentials: true, // to accept cookies
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
+    origin: (origin, callback) => {
+        // Allow non-browser requests (healthchecks, curl, server-to-server)
+        if (!origin) return callback(null, true);
+        if (allowedOrigins.has(origin)) {
+            return callback(null, true);
+        }
+        return callback(new AppError(`CORS blocked for origin: ${origin}`, 403));
+    },
+    credentials: true, // Allow HttpOnly auth & guest chat cookies
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
 }));
 
 // Body Parsing
-// The 10kb limit is in place to safegurad against large data payloads, such as those used in DDoS attacks
+// The 10kb limit is in place to safeguard against large JSON payloads (DoS mitigation)
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use(cookieParser());
+
+// Health check endpoint (before global rate limiter for uptime monitors / orchestrators)
+app.get('/api/v1/health', (_req: Request, res: Response) => {
+    res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Global Rate Limiting & CSRF Origin Guard
+app.use('/api', globalLimiter);
+app.use('/api', verifyCsrfOrigin);
 
 // Initialize Passport Middleware
 app.use(passport.initialize());
