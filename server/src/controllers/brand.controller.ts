@@ -3,6 +3,17 @@ import { asyncHandler } from "../utils/asyncHandler";
 import Brand from "../models/brand.model";
 import { AppError } from "../utils/error.utils";
 
+const isSafeHttpUrl = (value: unknown): boolean => {
+    if (value === undefined || value === null || value === '') return true;
+    if (typeof value !== 'string') return false;
+    try {
+        const parsed = new URL(value.trim());
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+        return false;
+    }
+};
+
 /**
  * @desc    Create new brand
  * @route   POST /api/v1/admin/brands
@@ -10,6 +21,10 @@ import { AppError } from "../utils/error.utils";
  */
 export const createBrand = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const { name, description, logoUrl } = req.body;
+
+    if (!isSafeHttpUrl(logoUrl)) {
+        return next(new AppError('Logo URL must be a valid HTTP(S) URL.', 400));
+    }
 
     const existingBrand = await Brand.findOne({ name });
     if (existingBrand) {
@@ -65,6 +80,9 @@ export const getAllBrandsAdmin = asyncHandler(async (req: Request, res: Response
  */
 export const updateBrand = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const { name, description, logoUrl } = req.body;
+    if (!isSafeHttpUrl(logoUrl)) {
+        return next(new AppError('Logo URL must be a valid HTTP(S) URL.', 400));
+    }
     let brand = await Brand.findById(req.params.id);
 
     if (!brand) return next(new AppError('Brand not found', 404));

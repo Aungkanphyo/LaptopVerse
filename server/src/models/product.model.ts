@@ -113,7 +113,7 @@ const productSchema = new mongoose.Schema<IProductDocument>({
     price: {
         type: Number,
         required: [true, 'Please enter product price'],
-        maxLength: [0, 'Product price cannot exceed 8 digits'],
+        min: [0, 'Product price cannot be negative'],
     },
     images: [
         {
@@ -140,7 +140,7 @@ const productSchema = new mongoose.Schema<IProductDocument>({
     stock: {
         type: Number,
         required: [true, 'Please enter product stock quantity'],
-        maxLength: [0, 'Stock cannot be negative'],
+        min: [0, 'Stock cannot be negative'],
         default: 0,
     },
 

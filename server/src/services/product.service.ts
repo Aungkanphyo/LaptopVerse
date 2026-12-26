@@ -114,16 +114,22 @@ export const updateProduct = async (
         await assertCategoryMatchesProductType(nextCategoryId, nextProductType);
     }
 
-    // Handle image deletions & new uploads
+    // Handle image deletions & new uploads (verify ownership so arbitrary Cloudinary assets cannot be deleted)
     let currentImages = [...product.images];
 
     if (input.imagesToDelete && input.imagesToDelete.length > 0) {
-        await Promise.all(
-            input.imagesToDelete.map((publicId) => deleteFromCloudinary(publicId))
+        const ownedPublicIds = new Set(product.images.map((img) => img.public_id));
+        const verifiedToDelete = input.imagesToDelete.filter((publicId) =>
+            ownedPublicIds.has(publicId)
         );
-        currentImages = currentImages.filter(
-            (img) => !input.imagesToDelete!.includes(img.public_id)
-        );
+
+        if (verifiedToDelete.length > 0) {
+            await Promise.all(
+                verifiedToDelete.map((publicId) => deleteFromCloudinary(publicId))
+            );
+            const deleteSet = new Set(verifiedToDelete);
+            currentImages = currentImages.filter((img) => !deleteSet.has(img.public_id));
+        }
     }
 
     if (files && files.length > 0) {
@@ -203,13 +209,27 @@ const stripStockQueryParams = (query: Record<string, any>): Record<string, any> 
     return sanitized;
 };
 
+const PRODUCT_FILTER_FIELDS = [
+    'category',
+    'brand',
+    'price',
+    'stock',
+    'screenSize',
+    'ratings',
+    'ram',
+    'storage',
+    'processor',
+];
+
+const PRODUCT_SORT_FIELDS = ['price', 'ratings', 'createdAt', 'name', 'stock', 'numOfReviews'];
+
 export const getAllProducts = async (
     rawQuery: Record<string, any>,
     options: ProductVisibilityOptions = {}
 ) => {
     const { includeOutOfStock = false } = options;
     const page = Math.max(1, parseInt(rawQuery.page as string, 10) || 1);
-    const limit = Math.max(1, parseInt(rawQuery.limit as string, 10) || 10);
+    const limit = Math.min(100, Math.max(1, parseInt(rawQuery.limit as string, 10) || 10));
 
     // Handle productType filter separately so legacy docs without productType still count as laptops
     const { productType, ...rawRestQuery } = rawQuery;
@@ -249,12 +269,16 @@ export const getAllProducts = async (
 
     const features = new APIFeatures(Product.find(baseFilter), restQuery)
         .search(['name', 'description'], extraConditions)
-        .filter();
+        .filter({
+            allowedFields: includeOutOfStock
+                ? PRODUCT_FILTER_FIELDS
+                : PRODUCT_FILTER_FIELDS.filter((f) => f !== 'stock'),
+        });
 
     const totalDocs = await features.query.clone().countDocuments();
 
     const products = await features
-        .sort()
+        .sort(PRODUCT_SORT_FIELDS)
         .paginate()
         .query
         .populate('category', 'name productType')
@@ -308,6 +332,21 @@ export const getSingleProduct = async (
 };
 
 export const upsertProductReview = async (input: CreateReviewInput): Promise<void> => {
+    if (!mongoose.Types.ObjectId.isValid(input.productId)) {
+        throw new AppError('Invalid product ID format', 400);
+    }
+
+    if (!Number.isFinite(input.rating) || input.rating < 1 || input.rating > 5) {
+        throw new AppError('Rating must be a number between 1 and 5.', 400);
+    }
+
+    const comment = typeof input.comment === 'string' ? input.comment.trim() : '';
+    if (!comment || comment.length > 1000) {
+        throw new AppError('Review comment must be between 1 and 1000 characters.', 400);
+    }
+
+    const normalizedRating = Math.round(input.rating * 10) / 10;
+
     const product = await Product.findById(input.productId);
     if (!product) {
         throw new AppError('Product not found', 404);
@@ -318,14 +357,14 @@ export const upsertProductReview = async (input: CreateReviewInput): Promise<voi
     );
 
     if (existingReview) {
-        existingReview.rating = input.rating;
-        existingReview.comment = input.comment;
+        existingReview.rating = normalizedRating;
+        existingReview.comment = comment;
     } else {
         product.reviews.push({
             user: new mongoose.Types.ObjectId(input.userId),
             name: input.userName,
-            rating: input.rating,
-            comment: input.comment,
+            rating: normalizedRating,
+            comment,
         });
         product.numOfReviews = product.reviews.length;
     }
