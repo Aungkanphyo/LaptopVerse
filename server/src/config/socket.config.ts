@@ -1,17 +1,46 @@
 import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import { logger } from '../utils/logger';
-import { verifyAccessToken } from '../utils/jwt.utils';
+import { verifyAccessToken, verifyGuestChatToken } from '../utils/jwt.utils';
+import { getAllowedOrigins, isProduction } from './env.config';
 import { Message, Conversation } from '../models/chat.model';
+import User from '../models/user.model';
 import mongoose from 'mongoose';
 
 export interface AuthenticatedSocket extends Socket {
     user?: {
-        id: string;
-        role: 'admin' | 'manager' | 'user' | 'guest';
+        id?: string;
+        role: 'admin' | 'manager' | 'user' | 'guest' | 'anonymous';
         isGuest: boolean;
     };
 }
+
+/**
+ * Simple in-memory per-socket sliding-window rate limiter to mitigate event flooding.
+ */
+const createSocketEventLimiter = (maxEvents: number, windowMs: number) => {
+    const buckets = new Map<string, number[]>();
+    return {
+        allow: (socketId: string): boolean => {
+            const now = Date.now();
+            const history = (buckets.get(socketId) ?? []).filter((ts) => now - ts < windowMs);
+            if (history.length >= maxEvents) {
+                buckets.set(socketId, history);
+                return false;
+            }
+            history.push(now);
+            buckets.set(socketId, history);
+            return true;
+        },
+        clear: (socketId: string): void => {
+            buckets.delete(socketId);
+        },
+    };
+};
+
+const messageEventLimiter = createSocketEventLimiter(20, 10_000);
+const mutationEventLimiter = createSocketEventLimiter(15, 10_000);
+const typingEventLimiter = createSocketEventLimiter(30, 10_000);
 
 export interface StockUpdateItem {
     productId: string;
@@ -63,59 +92,114 @@ const parseCookies = (cookieHeader?: string): Record<string, string> => {
 const isValidImageUrl = (url: string): boolean => {
     try {
         const parsed = new URL(url);
+        if (isProduction()) {
+            return parsed.protocol === 'https:';
+        }
         return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-    } catch (error) {
+    } catch {
         return false;
     }
-}
+};
 
 export const initSocket = (httpServer: HttpServer): Server => {
     io = new Server(httpServer, {
         cors: {
-            origin: process.env.CLIENT_URL || 'http://localhost:5173',
+            origin: (origin, callback) => {
+                if (!origin) return callback(null, true);
+                if (getAllowedOrigins().includes(origin)) {
+                    return callback(null, true);
+                }
+                return callback(new Error('Origin not allowed by CORS policy.'));
+            },
             credentials: true,
             methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
         },
         transports: ['websocket', 'polling'],
     });
 
-    // Socket Authentication Middleware (Supports both Auth Users & Guests)
-    io.use((socket: AuthenticatedSocket, next) => {
+    // Socket Authentication Middleware (Supports Auth Users, Verified Guests, and Anonymous Public Visitors)
+    io.use(async (socket: AuthenticatedSocket, next) => {
         try {
             const cookies = parseCookies(socket.handshake.headers?.cookie);
-            const cookieToken = cookies.accessToken;
-            const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.split(' ')[1] || cookieToken;
-            const guestId = socket.handshake.auth?.guestId || (socket.handshake.headers?.['x-guest-id'] as string);
+            const authHeader = socket.handshake.headers?.authorization;
+            const bearerToken =
+                typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+                    ? authHeader.split(' ')[1]?.trim()
+                    : undefined;
 
-            // Registered / Logged-in User Verification
+            const token =
+                (typeof socket.handshake.auth?.token === 'string' && socket.handshake.auth.token.trim()) ||
+                bearerToken ||
+                cookies.accessToken;
+
+            const guestToken =
+                (typeof socket.handshake.auth?.guestToken === 'string' && socket.handshake.auth.guestToken.trim()) ||
+                (typeof socket.handshake.headers?.['x-guest-token'] === 'string' &&
+                    socket.handshake.headers['x-guest-token'].trim()) ||
+                cookies.guestChatToken;
+
+            // 1. Registered / Logged-in User Verification (fail closed on invalid/revoked token)
             if (token) {
+                let decoded;
                 try {
-                    const decoded = verifyAccessToken(token) as { id: string; role: string };
-                    socket.user = {
-                        id: decoded.id,
-                        role: (decoded.role as 'admin' | 'manager' | 'user') || 'user',
-                        isGuest: false,
-                    };
-                    return next();
-                } catch (jwtErr) {
-                    logger.warn('⚠️ Invalid JWT token on socket authentication.');
+                    decoded = verifyAccessToken(token);
+                } catch {
+                    logger.warn('Rejected socket connection: invalid or expired JWT.');
+                    return next(new Error('Authentication error: Invalid or expired token'));
                 }
+
+                if (!decoded?.id || !decoded?.sid) {
+                    return next(new Error('Authentication error: Invalid session token'));
+                }
+
+                const user = await User.findById(decoded.id)
+                    .select('role status tokenVersion sessions._id')
+                    .lean();
+
+                if (!user || user.status !== 'active') {
+                    return next(new Error('Authentication error: Account is inactive or not found'));
+                }
+
+                const tokenVersionMatches = (decoded.tv ?? 0) === (user.tokenVersion ?? 0);
+                const sessionExists = (user.sessions ?? []).some(
+                    (s) => s._id.toString() === decoded.sid
+                );
+                if (!tokenVersionMatches || !sessionExists) {
+                    return next(new Error('Authentication error: Session revoked or expired'));
+                }
+
+                socket.user = {
+                    id: user._id.toString(),
+                    role: (user.role as 'admin' | 'manager' | 'user') || 'user',
+                    isGuest: false,
+                };
+                return next();
             }
 
-            // Guest User Validation
-            if (guestId && typeof guestId === 'string' && guestId.trim() !== '') {
+            // 2. Cryptographically Verified Guest Chat Session (fail closed on invalid/tampered token)
+            if (guestToken) {
+                const verifiedGuestId = verifyGuestChatToken(guestToken);
+                if (!verifiedGuestId) {
+                    logger.warn('Rejected socket connection: invalid or expired guest chat token.');
+                    return next(new Error('Authentication error: Invalid guest session token'));
+                }
+
                 socket.user = {
-                    id: guestId.trim(),
+                    id: verifiedGuestId,
                     role: 'guest',
                     isGuest: true,
                 };
                 return next();
             }
 
-            // Reject if neither token nor guestId is provided
-            return next(new Error('Authentication error: Token or Guest ID required'));
+            // 3. Anonymous public storefront visitor (receives public stock & support status broadcasts only)
+            socket.user = {
+                role: 'anonymous',
+                isGuest: false,
+            };
+            return next();
         } catch (err) {
-            logger.error(err as Error, '❌ Socket middleware authentication error:');
+            logger.error(err as Error, 'Socket middleware authentication error:');
             return next(new Error('Authentication error: Internal server error'));
         }
     });
@@ -161,6 +245,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
                 // Inform customer whether support team is online
                 socket.emit('support_status', { online: onlineAdmins.size > 0 });
             }
+        } else {
+            // Anonymous storefront visitor only gets public support status
+            socket.emit('support_status', { online: onlineAdmins.size > 0 });
         }
 
         // On-demand presence queries (prevents missed events if UI mounts after connect)
@@ -180,6 +267,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
                 guestId?: string;
             }
         ): boolean => {
+            if (!userId) return false;
             if (isAdminOrManager) return true;
 
             const isOwnerUser = !isGuest && conversation.userId?.toString() === userId;
@@ -256,6 +344,12 @@ export const initSocket = (httpServer: HttpServer): Server => {
         // Handle Real-Time Messaging (Text & Image + Auto-Reopen Archived Chat)
         socket.on('send_message', async (data: SendMessagePayload) => {
             try {
+                if (!userId) {
+                    return socket.emit('error_message', { message: 'Authentication or a valid guest session is required.' });
+                }
+                if (!messageEventLimiter.allow(socket.id)) {
+                    return socket.emit('error_message', { message: 'Sending messages too fast. Please slow down.' });
+                }
                 const { conversationId, text, imageUrl, replyTo } = data;
                 const normalizedText = typeof text === 'string' ? text.trim() : '';
                 const normalizedImageUrl = typeof imageUrl === 'string' ? imageUrl.trim() : '';
@@ -393,6 +487,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
         // Handle Edit Message
         socket.on('edit_message', async (data: EditMessagePayload) => {
             try {
+                if (!mutationEventLimiter.allow(socket.id)) {
+                    return socket.emit('error_message', { message: 'Too many edit requests. Please slow down.' });
+                }
                 const { conversationId, messageId, text } = data;
                 const normalizedText = typeof text === 'string' ? text.trim() : '';
 
@@ -440,6 +537,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
         // Handle Soft-Delete Message
         socket.on('delete_message', async (data: DeleteMessagePayload) => {
             try {
+                if (!mutationEventLimiter.allow(socket.id)) {
+                    return socket.emit('error_message', { message: 'Too many delete requests. Please slow down.' });
+                }
                 const { conversationId, messageId } = data;
 
                 if (
@@ -482,6 +582,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
         // Typing Indicators
         socket.on('typing', (data: TypingPayload) => {
+            if (!userId || !typingEventLimiter.allow(socket.id)) return;
             const { conversationId, isTyping } = data;
             if (!mongoose.isValidObjectId(conversationId) || typeof isTyping !== 'boolean') return;
             const room = `conversation_${conversationId}`;
@@ -496,6 +597,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
         });
 
         socket.on('disconnect', (reason) => {
+            messageEventLimiter.clear(socket.id);
+            mutationEventLimiter.clear(socket.id);
+            typingEventLimiter.clear(socket.id);
             logger.warn(`❌ [Socket.io] Client disconnected: ${socket.id} | Reason: ${reason}`);
             if (!userId) return;
             if (isAdminOrManager) {

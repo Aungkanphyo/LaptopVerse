@@ -1,6 +1,12 @@
 import { io, Socket } from 'socket.io-client';
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_SERVER_URL || 'http://localhost:8080';
+const SOCKET_URL =
+    import.meta.env.VITE_SOCKET_URL ||
+    import.meta.env.VITE_SERVER_URL ||
+    'http://localhost:8080';
+
+const GUEST_ID_KEY = 'chat_guest_id';
+const GUEST_TOKEN_KEY = 'chat_guest_token';
 
 // Global socket instance
 export const socket: Socket = io(SOCKET_URL, {
@@ -13,54 +19,89 @@ export const socket: Socket = io(SOCKET_URL, {
     reconnectionDelayMax: 5000,
 });
 
-export const getOrCreateGuestId = (): string => {
-    let guestId = localStorage.getItem('chat_guest_id');
-    if (!guestId) {
-        const randomId = typeof crypto.randomUUID ===
-            'function'
-            ? crypto.randomUUID()
-            : `${Date.now()}_${Math.random()
-                .toString(36)
-                .slice(2)}`;
-        guestId = `guest_${randomId}`;
-        localStorage.setItem('chat_guest_id', guestId);
+export const getStoredGuestId = (): string | undefined => {
+    try {
+        return localStorage.getItem(GUEST_ID_KEY) || undefined;
+    } catch {
+        return undefined;
     }
-    return guestId;
+};
+
+export const getStoredGuestToken = (): string | undefined => {
+    try {
+        return localStorage.getItem(GUEST_TOKEN_KEY) || undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+export const saveGuestSession = (guestId: string, guestToken: string): void => {
+    try {
+        localStorage.setItem(GUEST_ID_KEY, guestId);
+        localStorage.setItem(GUEST_TOKEN_KEY, guestToken);
+    } catch {
+        // Ignore storage errors (e.g., private browsing mode)
+    }
+};
+
+export const clearGuestSession = (): void => {
+    try {
+        localStorage.removeItem(GUEST_ID_KEY);
+        localStorage.removeItem(GUEST_TOKEN_KEY);
+    } catch {
+        // Ignore storage errors
+    }
 };
 
 interface SocketAuth {
     token?: string;
-    guestId?: string;
+    guestToken?: string;
 }
 
 interface ConnectSocketOptions {
     token?: string;
-    guestId?: string;
+    guestToken?: string;
     isAuthenticated?: boolean;
-};
+}
 
-// Connect using a Token or Guest ID
+let manuallyDisconnected = false;
+
+/**
+ * Connects (or upgrades) the shared Socket.IO connection:
+ * - Authenticated users/admins pass their JWT access token (or rely on HttpOnly cookie).
+ * - Guests with an active chat session pass their server-signed `guestToken`.
+ * - Anonymous storefront visitors connect with empty auth to receive public stock updates only.
+ */
 export const connectSocket = (options: ConnectSocketOptions = {}): void => {
-    const { token, guestId: customGuestId, isAuthenticated } = options;
-    const resolvedGuestId = isAuthenticated || token ? undefined : customGuestId || getOrCreateGuestId();
+    const { token, guestToken: customGuestToken, isAuthenticated } = options;
+    const resolvedGuestToken =
+        isAuthenticated || token ? undefined : customGuestToken ?? getStoredGuestToken();
+
     const nextAuth: SocketAuth = {
-        token: token || undefined,
-        guestId: resolvedGuestId,
+        ...(token ? { token } : {}),
+        ...(resolvedGuestToken ? { guestToken: resolvedGuestToken } : {}),
     };
+
     const currentAuth = socket.auth as SocketAuth | undefined;
-    const authUnchanged = currentAuth?.token === nextAuth.token && currentAuth?.guestId === nextAuth.guestId;
-    if(socket.connected && authUnchanged) return;
+    const authUnchanged =
+        currentAuth?.token === nextAuth.token &&
+        currentAuth?.guestToken === nextAuth.guestToken;
+
+    if (socket.connected && authUnchanged) return;
     if (socket.connected) {
+        manuallyDisconnected = true;
         socket.disconnect();
     }
 
+    manuallyDisconnected = false;
     socket.auth = nextAuth;
     socket.connect();
 };
 
 export const disconnectSocket = (): void => {
+    manuallyDisconnected = true;
     socket.auth = {};
-    if(socket.connected) {
+    if (socket.connected) {
         socket.disconnect();
     }
 };
@@ -75,7 +116,7 @@ socket.on('connect_error', (error) => {
 
 socket.on('disconnect', (reason) => {
     console.warn('⚠️ [Socket.io Client] Disconnected. Reason:', reason);
-    if (reason === 'io server disconnect') {
+    if (reason === 'io server disconnect' && !manuallyDisconnected) {
         socket.connect();
     }
 });
