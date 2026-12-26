@@ -53,7 +53,7 @@ const CustomerSupportPage: React.FC = () => {
     );
 
     const queryParams = selectedConv
-        ? { conversationId: selectedConv._id, guestId: selectedConv.guestId }
+        ? { conversationId: selectedConv._id }
         : skipToken;
 
     const { data: msgRes, isLoading: isMsgLoading } = useGetMessagesByConversationQuery(queryParams);
@@ -75,7 +75,6 @@ const CustomerSupportPage: React.FC = () => {
 
     const { onlineActorIds, isCustomerTyping } = useSupportSocket({
         selectedConvId,
-        selectedConvGuestId: selectedConv?.guestId,
         onRefetchConversations: handleRefetchConvs,
         onMarkAsRead: handleMarkAsRead,
     });

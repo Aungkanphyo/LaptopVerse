@@ -9,12 +9,14 @@ import {
 } from '../controllers/chat.controller';
 import { authorize, optionalAuth, protect } from '../middlewares/auth.middleware';
 import { upload } from '../middlewares/upload.middleware';
+import { chatConversationLimiter, uploadImageLimiter } from '../middlewares/rateLimiter.middleware';
 
 const router = Router();
 
-// Optional Auth (Supports both Logged-in Users & Guests)
+// Optional Auth (Supports both Logged-in Users & Server-Signed Guests)
 router.post(
     '/conversation',
+    chatConversationLimiter,
     optionalAuth,
     getOrCreateConversation
 );
@@ -48,6 +50,12 @@ router.patch(
     updateConversationStatus
 );
 
-router.post('/upload-image', optionalAuth, upload.single('image'), uploadChatImage);
+router.post(
+    '/upload-image',
+    uploadImageLimiter,
+    optionalAuth,
+    upload.single('image'),
+    uploadChatImage
+);
 
 export default router;

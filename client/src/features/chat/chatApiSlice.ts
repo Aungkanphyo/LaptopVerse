@@ -1,11 +1,14 @@
 // client/src/features/chat/chatApiSlice.ts
 import { apiSlice } from '@/app/services/apiSlice';
+import { getStoredGuestToken } from '@/lib/socket';
 import type { ConversationStatus, IChatMessage, IConversation } from '@/types/chat.types';
 
 interface ConversationResponse {
     data: IConversation;
     success: boolean;
     conversation: IConversation;
+    guestId?: string;
+    guestToken?: string;
 }
 
 interface ConversationsResponse {
@@ -20,25 +23,33 @@ interface MessagesResponse {
 }
 
 interface UploadImageResponse {
-  success: boolean;
-  imageUrl: string;
+    success: boolean;
+    imageUrl: string;
 }
+
+const buildGuestHeaders = (guestToken?: string): Record<string, string> | undefined => {
+    const resolved = guestToken ?? getStoredGuestToken();
+    return resolved ? { 'x-guest-token': resolved } : undefined;
+};
 
 export const chatApiSlice = apiSlice.injectEndpoints({
     endpoints: (builder) => ({
-        // To retrieve a conversation for a logged-in user or a guest user
+        // Retrieve or create a conversation for a logged-in user or a server-signed guest session
         getOrCreateConversation: builder.mutation<
             ConversationResponse,
-            { guestId?: string } | void
+            { guestToken?: string } | void
         >({
-            query: (body) => ({
-                url: '/chat/conversation',
-                method: 'POST',
-                body: body ?? {},
-            }),
-            invalidatesTags: [
-                { type: 'Chat' as const, id: 'LIST' },
-            ],
+            query: (input) => {
+                const guestToken = input?.guestToken;
+                const headers = buildGuestHeaders(guestToken);
+                return {
+                    url: '/chat/conversation',
+                    method: 'POST',
+                    body: guestToken ? { guestToken } : {},
+                    ...(headers ? { headers } : {}),
+                };
+            },
+            invalidatesTags: [{ type: 'Chat' as const, id: 'LIST' }],
         }),
 
         // GET /chat/conversation/:conversationId/messages
@@ -46,22 +57,17 @@ export const chatApiSlice = apiSlice.injectEndpoints({
             MessagesResponse,
             {
                 conversationId: string;
-                guestId?: string;
+                guestToken?: string;
             }
         >({
-            query: ({ conversationId, guestId }) => {
-                const params = new URLSearchParams();
-
-                if (guestId) {
-                    params.set('guestId', guestId);
-                }
-
-                const queryString = params.toString();
-
-                return `/chat/conversation/${conversationId}/messages${queryString ? `?${queryString}` : ''
-                    }`;
+            query: ({ conversationId, guestToken }) => {
+                const headers = buildGuestHeaders(guestToken);
+                return {
+                    url: `/chat/conversation/${conversationId}/messages`,
+                    method: 'GET',
+                    ...(headers ? { headers } : {}),
+                };
             },
-
             providesTags: (_result, _error, { conversationId }) => [
                 {
                     type: 'Chat' as const,
@@ -75,15 +81,18 @@ export const chatApiSlice = apiSlice.injectEndpoints({
             ConversationResponse,
             {
                 conversationId: string;
-                guestId?: string;
+                guestToken?: string;
             }
         >({
-            query: ({ conversationId, guestId }) => ({
-                url: `/chat/conversation/${conversationId}/read`,
-                method: 'PATCH',
-                body: guestId ? { guestId } : {},
-            }),
-
+            query: ({ conversationId, guestToken }) => {
+                const headers = buildGuestHeaders(guestToken);
+                return {
+                    url: `/chat/conversation/${conversationId}/read`,
+                    method: 'PATCH',
+                    body: guestToken ? { guestToken } : {},
+                    ...(headers ? { headers } : {}),
+                };
+            },
             // Read state affects both the selected conversation and the admin conversation list
             invalidatesTags: (_result, _error, { conversationId }) => [
                 {
@@ -99,28 +108,15 @@ export const chatApiSlice = apiSlice.injectEndpoints({
 
         // Required by CustomerSupportPage.
         // GET /chat/conversations
-        getAllConversations: builder.query<
-            ConversationsResponse,
-            void
-        >({
+        getAllConversations: builder.query<ConversationsResponse, void>({
             query: () => '/chat/conversations',
-
             providesTags: (result) => {
                 if (!result) {
-                    return [
-                        {
-                            type: 'Chat' as const,
-                            id: 'LIST',
-                        },
-                    ];
+                    return [{ type: 'Chat' as const, id: 'LIST' }];
                 }
 
                 return [
-                    {
-                        type: 'Chat' as const,
-                        id: 'LIST',
-                    },
-
+                    { type: 'Chat' as const, id: 'LIST' },
                     ...result.conversations.map((conversation) => ({
                         type: 'Chat' as const,
                         id: conversation._id,
@@ -131,7 +127,7 @@ export const chatApiSlice = apiSlice.injectEndpoints({
 
         updateConversationStatus: builder.mutation<
             ConversationResponse,
-            {conversationId: string; status: ConversationStatus}
+            { conversationId: string; status: ConversationStatus }
         >({
             query: ({ conversationId, status }) => ({
                 url: `/chat/conversation/${conversationId}/status`,
@@ -141,15 +137,19 @@ export const chatApiSlice = apiSlice.injectEndpoints({
             invalidatesTags: (_result, _error, { conversationId }) => [
                 { type: 'Chat' as const, id: conversationId },
                 { type: 'Chat' as const, id: 'LIST' },
-            ]
+            ],
         }),
 
         uploadChatImage: builder.mutation<UploadImageResponse, FormData>({
-            query: (formData) => ({
-                url: '/chat/upload-image',
-                method: 'POST',
-                body: formData,
-            }),
+            query: (formData) => {
+                const headers = buildGuestHeaders();
+                return {
+                    url: '/chat/upload-image',
+                    method: 'POST',
+                    body: formData,
+                    ...(headers ? { headers } : {}),
+                };
+            },
         }),
     }),
 });

@@ -6,14 +6,12 @@ import type { IChatMessage } from '@/types/chat.types';
 
 interface UseSupportSocketParams {
     selectedConvId: string | null;
-    selectedConvGuestId?: string;
     onRefetchConversations: () => void;
     onMarkAsRead: (conversationId: string) => void;
 }
 
 export const useSupportSocket = ({
     selectedConvId,
-    selectedConvGuestId,
     onRefetchConversations,
     onMarkAsRead,
 }: UseSupportSocketParams) => {
@@ -95,7 +93,7 @@ export const useSupportSocket = ({
                 dispatch(
                     chatApiSlice.util.updateQueryData(
                         'getMessagesByConversation',
-                        { conversationId: selectedConvId, guestId: selectedConvGuestId },
+                        { conversationId: selectedConvId },
                         (draft) => {
                             if (!draft.messages.some((m) => m._id === newMsg._id)) {
                                 draft.messages.push(newMsg);
@@ -128,7 +126,7 @@ export const useSupportSocket = ({
             dispatch(
                 chatApiSlice.util.updateQueryData(
                     'getMessagesByConversation',
-                    { conversationId: selectedConvId, guestId: selectedConvGuestId },
+                    { conversationId: selectedConvId },
                     (draft) => {
                         const idx = draft.messages.findIndex((m) => m._id === mutatedMsg._id);
                         if (idx !== -1) {
@@ -184,7 +182,7 @@ export const useSupportSocket = ({
             socket.off('message_deleted', handleMessageMutated);
             socket.off('user_typing', handleUserTyping);
         };
-    }, [selectedConvId, selectedConvGuestId, dispatch, onMarkAsRead, onRefetchConversations]);
+    }, [selectedConvId, dispatch, onMarkAsRead, onRefetchConversations]);
 
     const isCustomerTyping = Boolean(selectedConvId && typingConvIds.has(selectedConvId));
 

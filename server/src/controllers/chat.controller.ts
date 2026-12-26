@@ -2,28 +2,68 @@ import { Request, Response } from 'express';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ChatService } from '../services/chat.service';
 import { AppError } from '../utils/error.utils';
-import fs from 'fs/promises';
 import { uploadToCloudinary } from '../config/cloudinary.config';
+import { isValidImageBuffer } from '../middlewares/upload.middleware';
+import {
+    generateGuestId,
+    setGuestChatCookie,
+    signGuestChatToken,
+    verifyGuestChatToken,
+} from '../utils/jwt.utils';
 
 /**
- * Get or create a conversation for an authenticated user or guest.
+ * Extracts and cryptographically verifies a guest chat token from header, cookie, or body.
+ * Unsigned client-supplied guest IDs are never trusted.
+ */
+const resolveVerifiedGuestId = (req: Request): string | undefined => {
+    const headerToken = req.headers['x-guest-token'];
+    const cookieToken = req.cookies?.guestChatToken;
+    const bodyToken = req.body?.guestToken;
+
+    const candidate =
+        (typeof headerToken === 'string' && headerToken.trim()) ||
+        (typeof cookieToken === 'string' && cookieToken.trim()) ||
+        (typeof bodyToken === 'string' && bodyToken.trim()) ||
+        undefined;
+
+    if (!candidate) return undefined;
+    return verifyGuestChatToken(candidate) ?? undefined;
+};
+
+/**
+ * Get or create a conversation for an authenticated user or a server-signed guest session.
  */
 export const getOrCreateConversation = asyncHandler(async (req: Request, res: Response) => {
-
-    const { guestId } = req.body;
     const userId = req.userId;
     const role = req.role;
 
-    const conversation =
-        await ChatService.getOrCreateConversation({
+    if (userId) {
+        const conversation = await ChatService.getOrCreateConversation({
             userId,
             role,
-            guestId,
         });
+
+        return res.status(200).json({
+            success: true,
+            conversation,
+        });
+    }
+
+    // Reuse existing verified guest identity, or mint a fresh server-signed one
+    const existingGuestId = resolveVerifiedGuestId(req);
+    const guestId = existingGuestId || generateGuestId();
+    const guestToken = signGuestChatToken(guestId);
+    setGuestChatCookie(res, guestToken);
+
+    const conversation = await ChatService.getOrCreateConversation({
+        guestId,
+    });
 
     return res.status(200).json({
         success: true,
         conversation,
+        guestId,
+        guestToken,
     });
 });
 
@@ -32,8 +72,7 @@ export const getOrCreateConversation = asyncHandler(async (req: Request, res: Re
  */
 export const getAllConversations = asyncHandler(
     async (_req: Request, res: Response) => {
-        const conversations =
-            await ChatService.getAllConversations();
+        const conversations = await ChatService.getAllConversations();
 
         return res.status(200).json({
             success: true,
@@ -42,21 +81,21 @@ export const getAllConversations = asyncHandler(
     }
 );
 
-
 /**
  * Get all messages belonging to a conversation.
+ * Requires authenticated owner, admin/manager, or verified guest token.
  */
 export const getMessages = asyncHandler(async (req: Request, res: Response) => {
-
     const { conversationId } = req.params;
-    const { guestId } = req.query;
-    // Normalize query-string input before passing it into the service layer.
-    const normalizedGuestId =
-        typeof guestId === 'string' ? guestId : undefined;
+    const verifiedGuestId = req.userId ? undefined : resolveVerifiedGuestId(req);
+
+    if (!req.userId && !verifiedGuestId) {
+        throw new AppError('Authentication or a valid guest session token is required.', 401);
+    }
 
     const messages = await ChatService.getMessages({
         conversationId,
-        guestId: normalizedGuestId,
+        guestId: verifiedGuestId,
         userId: req.userId,
         role: req.role,
     });
@@ -69,21 +108,22 @@ export const getMessages = asyncHandler(async (req: Request, res: Response) => {
 
 /**
  * Mark a conversation as read.
+ * Requires authenticated owner, admin/manager, or verified guest token.
  */
 export const markAsRead = asyncHandler(async (req: Request, res: Response) => {
-
     const { conversationId } = req.params;
-    const { guestId } = req.body;
+    const verifiedGuestId = req.userId ? undefined : resolveVerifiedGuestId(req);
 
-    const normalizedGuestId = typeof guestId === 'string' ? guestId : undefined;
+    if (!req.userId && !verifiedGuestId) {
+        throw new AppError('Authentication or a valid guest session token is required.', 401);
+    }
 
-    const conversation =
-        await ChatService.markAsRead({
-            conversationId,
-            guestId: normalizedGuestId,
-            userId: req.userId,
-            role: req.role,
-        });
+    const conversation = await ChatService.markAsRead({
+        conversationId,
+        guestId: verifiedGuestId,
+        userId: req.userId,
+        role: req.role,
+    });
 
     return res.status(200).json({
         success: true,
@@ -96,7 +136,7 @@ export const updateConversationStatus = asyncHandler(async (req: Request, res: R
     const { status } = req.body;
     const conversation = await ChatService.updateConversationStatus({
         conversationId,
-        status
+        status,
     });
     return res.status(200).json({
         success: true,
@@ -105,31 +145,21 @@ export const updateConversationStatus = asyncHandler(async (req: Request, res: R
 });
 
 export const uploadChatImage = asyncHandler(async (req: Request, res: Response) => {
+    const verifiedGuestId = req.userId ? undefined : resolveVerifiedGuestId(req);
+    if (!req.userId && !verifiedGuestId) {
+        throw new AppError('Authentication or a valid guest session token is required to upload images.', 401);
+    }
+
     const file = req.file;
-    if (!file) {
+    if (!file || !file.buffer) {
         throw new AppError('Image file is required.', 400);
     }
 
-    if (!file.mimetype.startsWith('image/')) {
-        throw new AppError('Only image files are allowed.', 400);
-    };
-
-    let buffer: Buffer;
-    if (file.buffer) {
-        // multer memoryStorage
-        buffer = file.buffer;
-    } else if (file.path) {
-        // multer diskStorage
-        try {
-            buffer = await fs.readFile(file.path);
-        } finally {
-            await fs.unlink(file.path).catch(() => { });
-        }
-    } else {
-        throw new AppError('Unsupported file upload configuration.', 500);
+    if (!file.mimetype.startsWith('image/') || !isValidImageBuffer(file.buffer)) {
+        throw new AppError('Invalid image file. Only valid JPEG, PNG, WebP, or GIF images are allowed.', 400);
     }
 
-    const result = await uploadToCloudinary(buffer, 'chat', {
+    const result = await uploadToCloudinary(file.buffer, 'chat', {
         transformation: [{ width: 1200, crop: 'limit', quality: 'auto' }],
     });
 

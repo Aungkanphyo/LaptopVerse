@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux.hooks';
-import { connectSocket, getOrCreateGuestId, socket } from '@/lib/socket';
+import {
+    connectSocket,
+    getStoredGuestId,
+    getStoredGuestToken,
+    saveGuestSession,
+    socket,
+} from '@/lib/socket';
 import type { IChatMessage } from '@/types/chat.types';
 import {
     chatApiSlice,
@@ -13,8 +19,14 @@ export const useCustomerChat = (isOpen: boolean) => {
     const dispatch = useAppDispatch();
     const { user, isAuthenticated, accessToken } = useAppSelector((state) => state.auth);
 
-    const [storedGuestId, setStoredGuestId] = useState<string | undefined>(
-        () => localStorage.getItem('chat_guest_id') || undefined
+    const [storedGuestId, setStoredGuestId] = useState<string | undefined>(() =>
+        getStoredGuestId()
+    );
+    const [storedGuestToken, setStoredGuestToken] = useState<string | undefined>(() =>
+        getStoredGuestToken()
+    );
+    const [guestRequested, setGuestRequested] = useState<boolean>(() =>
+        Boolean(getStoredGuestToken())
     );
     const [isSupportOnline, setIsSupportOnline] = useState(false);
     const [isAdminTyping, setIsAdminTyping] = useState(false);
@@ -26,8 +38,12 @@ export const useCustomerChat = (isOpen: boolean) => {
         isOpenRef.current = isOpen;
     }, [isOpen]);
 
+    // Prevent re-creating the conversation redundantly after the server returns a fresh guestToken
+    const initializedActorRef = useRef<string | null>(null);
+
     const guestId = isAuthenticated ? undefined : storedGuestId;
-    const hasIdentity = isAuthenticated || Boolean(guestId);
+    const guestToken = isAuthenticated ? undefined : storedGuestToken;
+    const hasIdentity = isAuthenticated || guestRequested;
 
     const [getOrCreateConversation, { data: convRes, isLoading: isConvLoading }] =
         useGetOrCreateConversationMutation();
@@ -36,22 +52,22 @@ export const useCustomerChat = (isOpen: boolean) => {
     const conversationId = convRes?.conversation?._id;
 
     const { currentData: msgRes, isFetching: isMsgLoading } = useGetMessagesByConversationQuery(
-        { conversationId: conversationId!, guestId },
-        { skip: !conversationId || !isOpen }
+        { conversationId: conversationId!, guestToken },
+        { skip: !conversationId || !isOpen || (!isAuthenticated && !guestToken) }
     );
 
     const ensureGuestSession = useCallback(() => {
-        if (!isAuthenticated && !storedGuestId) {
-            setStoredGuestId(getOrCreateGuestId());
+        if (!isAuthenticated) {
+            setGuestRequested(true);
         }
-    }, [isAuthenticated, storedGuestId]);
+    }, [isAuthenticated]);
 
     const clearUnreadIfNeeded = useCallback(() => {
         if (conversationId && unreadCount > 0) {
             setUnreadCount(0);
-            markAsRead({ conversationId, guestId });
+            markAsRead({ conversationId, guestToken });
         }
-    }, [conversationId, unreadCount, guestId, markAsRead]);
+    }, [conversationId, unreadCount, guestToken, markAsRead]);
 
     const deleteMessage = useCallback(
         (messageId: string) => {
@@ -65,28 +81,48 @@ export const useCustomerChat = (isOpen: boolean) => {
     useEffect(() => {
         if (!hasIdentity) return;
 
-        getOrCreateConversation(!isAuthenticated && guestId ? { guestId } : undefined)
+        const actorKey = isAuthenticated ? `user:${user?._id ?? 'unknown'}` : 'guest';
+        if (initializedActorRef.current === actorKey) return;
+        initializedActorRef.current = actorKey;
+
+        const currentGuestToken = !isAuthenticated ? getStoredGuestToken() : undefined;
+
+        getOrCreateConversation(currentGuestToken ? { guestToken: currentGuestToken } : undefined)
             .unwrap()
             .then((res) => {
+                let effectiveGuestToken = currentGuestToken;
+
+                if (!isAuthenticated && res.guestId && res.guestToken) {
+                    saveGuestSession(res.guestId, res.guestToken);
+                    setStoredGuestId(res.guestId);
+                    setStoredGuestToken(res.guestToken);
+                    effectiveGuestToken = res.guestToken;
+                }
+
                 const unread = res.conversation.unreadCountUser || 0;
                 if (isOpenRef.current && unread > 0) {
                     setUnreadCount(0);
-                    markAsRead({ conversationId: res.conversation._id, guestId });
+                    markAsRead({
+                        conversationId: res.conversation._id,
+                        guestToken: effectiveGuestToken,
+                    });
                 } else if (!isOpenRef.current) {
                     setUnreadCount(unread);
                 }
             })
-            .catch(() => { });
-    }, [hasIdentity, isAuthenticated, guestId, getOrCreateConversation, markAsRead]);
+            .catch(() => {
+                initializedActorRef.current = null;
+            });
+    }, [hasIdentity, isAuthenticated, user?._id, getOrCreateConversation, markAsRead]);
 
     // Connect socket & track support online/offline presence
     useEffect(() => {
-        if (!hasIdentity) return;
+        if (!isAuthenticated && !guestToken) return;
 
         if (isAuthenticated) {
             connectSocket({ token: accessToken ?? undefined, isAuthenticated: true });
-        } else if (guestId) {
-            connectSocket({ guestId, isAuthenticated: false });
+        } else if (guestToken) {
+            connectSocket({ guestToken, isAuthenticated: false });
         }
 
         const handleSupportStatus = (data: { online: boolean }) => {
@@ -108,11 +144,11 @@ export const useCustomerChat = (isOpen: boolean) => {
             socket.off('support_status', handleSupportStatus);
             socket.off('connect', requestSupportStatus);
         };
-    }, [hasIdentity, isAuthenticated, accessToken, guestId]);
+    }, [isAuthenticated, accessToken, guestToken]);
 
     // Join conversation room & sync receive / edit / delete / typing events
     useEffect(() => {
-        if (!conversationId) return;
+        if (!conversationId || (!isAuthenticated && !guestToken)) return;
 
         const joinRoom = () => {
             socket.emit('join_conversation', conversationId);
@@ -127,7 +163,7 @@ export const useCustomerChat = (isOpen: boolean) => {
             dispatch(
                 chatApiSlice.util.updateQueryData(
                     'getMessagesByConversation',
-                    { conversationId, guestId },
+                    { conversationId, guestToken },
                     (draft) => {
                         if (!draft.messages.some((m) => m._id === newMessage._id)) {
                             draft.messages.push(newMessage);
@@ -139,7 +175,7 @@ export const useCustomerChat = (isOpen: boolean) => {
             if (newMessage.sender === 'admin') {
                 setIsAdminTyping(false);
                 if (isOpenRef.current) {
-                    markAsRead({ conversationId, guestId });
+                    markAsRead({ conversationId, guestToken });
                 } else {
                     setUnreadCount((prev) => prev + 1);
                 }
@@ -152,7 +188,7 @@ export const useCustomerChat = (isOpen: boolean) => {
             dispatch(
                 chatApiSlice.util.updateQueryData(
                     'getMessagesByConversation',
-                    { conversationId, guestId },
+                    { conversationId, guestToken },
                     (draft) => {
                         const idx = draft.messages.findIndex((m) => m._id === mutatedMsg._id);
                         if (idx !== -1) {
@@ -202,7 +238,7 @@ export const useCustomerChat = (isOpen: boolean) => {
             socket.off('message_deleted', handleMessageMutated);
             socket.off('user_typing', handleUserTyping);
         };
-    }, [conversationId, isAuthenticated, user?._id, guestId, dispatch, markAsRead]);
+    }, [conversationId, isAuthenticated, user?._id, guestId, guestToken, dispatch, markAsRead]);
 
     return {
         conversationId,
