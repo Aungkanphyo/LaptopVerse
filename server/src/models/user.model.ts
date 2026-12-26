@@ -23,9 +23,14 @@ export interface IUser {
     twoFactorEnabled: boolean;
     twoFactorSecret?: string;
     lastUsed2FAToken?: string;
+    twoFactorAttempts?: number;
+    twoFactorLockUntil?: Date;
+    tokenVersion: number;
     sessions: ISession[];
     verificationOTP?: string;
     otpExpires?: Date;
+    otpAttempts?: number;
+    otpLockUntil?: Date;
     resetPasswordToken?: string;
     resetPasswordExpire?: Date;
 }
@@ -36,7 +41,10 @@ export interface IUserDocument extends IUser, Document {
     comparePassword(candidatePassword: string): Promise<boolean>;
     getResetPasswordToken(): string;
     generateOTP(): string;
+    createSession(userAgent: string, ip: string): string;
 }
+
+const MAX_ACTIVE_SESSIONS = 20;
 
 const UserSchema = new Schema<IUserDocument>(
     {
@@ -89,6 +97,19 @@ const UserSchema = new Schema<IUserDocument>(
             type: String,
             select: false
         },
+        twoFactorAttempts: {
+            type: Number,
+            default: 0,
+            select: false
+        },
+        twoFactorLockUntil: {
+            type: Date,
+            select: false
+        },
+        tokenVersion: {
+            type: Number,
+            default: 0
+        },
         sessions: [
             {
                 userAgent: { type: String, required: true },
@@ -101,8 +122,23 @@ const UserSchema = new Schema<IUserDocument>(
             unique: true,
             sparse: true
         },
-        verificationOTP: String,
-        otpExpires: Date,
+        verificationOTP: {
+            type: String,
+            select: false
+        },
+        otpExpires: {
+            type: Date,
+            select: false
+        },
+        otpAttempts: {
+            type: Number,
+            default: 0,
+            select: false
+        },
+        otpLockUntil: {
+            type: Date,
+            select: false
+        },
         resetPasswordToken: {
             type: String,
             select: false
@@ -146,9 +182,9 @@ UserSchema.methods.comparePassword = async function (candidatePassword: string):
     return await bcrypt.compare(candidatePassword, this.password);
 };
 
-// Method to generate a random 6-digit OTP and store it in the DB using SHA-256
+// Method to generate a cryptographically secure random 6-digit OTP and store its SHA-256 hash
 UserSchema.methods.generateOTP = function(): string {
-    const plainOTP = Math.floor(100000 + Math.random() * 900000).toString(); // 6-digit number
+    const plainOTP = crypto.randomInt(100000, 1000000).toString();
 
     this.verificationOTP = crypto
         .createHash('sha256')
@@ -156,9 +192,31 @@ UserSchema.methods.generateOTP = function(): string {
         .digest('hex');
 
     this.otpExpires = new Date(Date.now() + 10 * 60 * 1000); // Valid for 10 mins
+    this.otpAttempts = 0;
+    this.otpLockUntil = undefined;
 
     return plainOTP; // Plain OTP returned to send to email
-}
+};
+
+// Appends a bounded session subdocument and returns its ID for binding into JWTs
+UserSchema.methods.createSession = function(userAgent: string, ip: string): string {
+    const sessionId = new mongoose.Types.ObjectId();
+    this.sessions.push({
+        _id: sessionId,
+        userAgent: (userAgent || 'Unknown Device').slice(0, 500),
+        ip: (ip || 'Unknown IP').slice(0, 100),
+        lastActive: new Date(),
+    } as ISession);
+
+    if (this.sessions.length > MAX_ACTIVE_SESSIONS) {
+        this.sessions.sort(
+            (a: ISession, b: ISession) => b.lastActive.getTime() - a.lastActive.getTime()
+        );
+        this.sessions = this.sessions.slice(0, MAX_ACTIVE_SESSIONS);
+    }
+
+    return sessionId.toString();
+};
 
 export const RESET_PASSWORD_EXPIRE_MINUTES = 10;
 

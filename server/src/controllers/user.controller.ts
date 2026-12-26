@@ -4,6 +4,8 @@ import { asyncHandler } from "../utils/asyncHandler";
 import User from "../models/user.model";
 import { AppError } from "../utils/error.utils";
 import { deleteFromCloudinary, uploadToCloudinary } from "../config/cloudinary.config";
+import { isValidImageBuffer } from "../middlewares/upload.middleware";
+import { sendTokenAsCookie } from "../utils/jwt.utils";
 
 /**
  * @desc    Get current user profile
@@ -28,24 +30,28 @@ export const getUserProfile = asyncHandler(async (req: Request, res: Response, n
 export const updateProfile = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const { fullName, email } = req.body;
 
-    // if change email check this email is not used by other user
-    if (email) {
-        const emailExists = await User.findOne({ email, _id: { $ne: req.userId } });
-        if (emailExists) {
-            return next(new AppError('Email is already in use by another account', 400));
-        }
+    const currentUser = await User.findById(req.userId);
+    if (!currentUser) {
+        return next(new AppError('User not found', 404));
     }
 
-    const updatedUser = await User.findByIdAndUpdate(
-        req.userId,
-        { fullName, email },
-        { new: true, runValidators: true }
-    ).select('-password');
+    // Disallow silent email reassignment without re-verifying mailbox ownership
+    if (email && email.toLowerCase() !== currentUser.email.toLowerCase()) {
+        return next(
+            new AppError(
+                'Email address cannot be changed directly without verification. Please contact support.',
+                400
+            )
+        );
+    }
+
+    currentUser.fullName = fullName;
+    await currentUser.save();
 
     res.status(200).json({
         success: true,
         message: 'Profile updated successfully',
-        user: updatedUser
+        user: currentUser,
     });
 });
 
@@ -55,8 +61,12 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response, ne
  * @access  Private
  */
 export const updateAvatar = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    if (!req.file) {
+    if (!req.file || !req.file.buffer) {
         return next(new AppError('Please upload an image file', 400));
+    }
+
+    if (!isValidImageBuffer(req.file.buffer)) {
+        return next(new AppError('Invalid image file: must be a valid JPEG, PNG, WebP, or GIF image', 400));
     }
 
     const user = await User.findById(req.userId);
@@ -141,11 +151,20 @@ export const updatePassword = asyncHandler(async (req: Request, res: Response, n
     }
 
     user.password = newPassword;
+    // Rotate tokenVersion and revoke all other sessions, issuing a fresh session for the current device
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    user.sessions = [];
+    const userAgent = req.headers['user-agent'] || 'Unknown Device';
+    const ip = req.ip || req.socket.remoteAddress || 'Unknown IP';
+    const sessionId = user.createSession(userAgent, ip);
     await user.save();
+
+    const { accessToken } = sendTokenAsCookie(res, user, sessionId);
 
     res.status(200).json({
         success: true,
         message: 'Password updated successfully',
+        accessToken,
     });
 });
 

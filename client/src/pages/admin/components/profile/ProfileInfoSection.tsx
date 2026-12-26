@@ -16,7 +16,6 @@ interface ProfileInfoSectionProps {
 
 export const ProfileInfoSection: React.FC<ProfileInfoSectionProps> = ({ user, setStatusMsg }) => {
     const [fullName, setFullName] = useState(user.fullName || "");
-    const [email, setEmail] = useState(user.email || "");
     const [updateProfile, { isLoading: isUpdatingProfile }] = useUpdateProfileMutation();
     const [uploadAvatar, { isLoading: isUploadingAvatar }] = useUploadAvatarMutation();
     const [deleteAvatar, { isLoading: isDeletingAvatar }] = useDeleteAvatarMutation();
@@ -24,7 +23,7 @@ export const ProfileInfoSection: React.FC<ProfileInfoSectionProps> = ({ user, se
     const handleProfileUpdate = async (e: React.FormEvent) => {
         e.preventDefault();
         try {
-            const res = await updateProfile({ fullName, email }).unwrap();
+            const res = await updateProfile({ fullName }).unwrap();
             setStatusMsg({ type: 'success', text: res.message || 'Profile updated successfully' });
         } catch (err: unknown) {
             let errorMessage = 'Failed to update profile';
@@ -129,11 +128,14 @@ export const ProfileInfoSection: React.FC<ProfileInfoSectionProps> = ({ user, se
                     <label className="block text-xs font-medium text-slate-400 mb-1">Email Address</label>
                     <input
                         type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className="w-full bg-[#070913] border border-slate-800 rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500"
-                        required
+                        value={user.email || ""}
+                        readOnly
+                        disabled
+                        className="w-full bg-[#070913]/60 border border-slate-800/80 rounded-lg px-4 py-2.5 text-sm text-slate-400 cursor-not-allowed"
                     />
+                    <p className="mt-1 text-[11px] text-slate-500">
+                        Email changes require verification and cannot be edited directly.
+                    </p>
                 </div>
                 <div className="md:col-span-2 flex justify-end">
                     <button

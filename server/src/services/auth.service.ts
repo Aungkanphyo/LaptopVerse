@@ -1,3 +1,4 @@
+import { getClientUrl } from "../config/env.config";
 import User, { IUserDocument, RESET_PASSWORD_EXPIRE_MINUTES } from "../models/user.model";
 import { ILoginInput, IRegisterInput } from "../types/auth.types";
 import {
@@ -10,14 +11,6 @@ import sendEmail from "../utils/sendEmail";
 import crypto from 'crypto';
 
 const RESET_TOKEN_HEX_REGEX = /^[a-f0-9]{40}$/i;
-
-const getClientUrl = (): string => {
-    const rawUrl = process.env.CLIENT_URL?.trim();
-    if (!rawUrl) {
-        throw new AppError('Client URL is not configured on the server.', 500);
-    }
-    return rawUrl.replace(/\/+$/, '');
-};
 
 export const registerUser = async (data: IRegisterInput): Promise<IUserDocument> => {
     // check for email
@@ -66,38 +59,68 @@ export const registerUser = async (data: IRegisterInput): Promise<IUserDocument>
     return newUser;
 };
 
-// Verify OTP Code Service
+const MAX_OTP_ATTEMPTS = 5;
+const OTP_LOCK_MS = 15 * 60 * 1000;
+
+// Verify OTP Code Service with constant-time comparison and per-account lockout
 export const verifyEmailOTP = async (email: string, otp: string): Promise<IUserDocument> => {
-    const hashedOTP = crypto.createHash('sha256').update(otp).digest('hex');
+    const user = await User.findOne({ email }).select(
+        '+verificationOTP +otpExpires +otpAttempts +otpLockUntil'
+    );
 
-    const user = await User.findOne({
-        email,
-        verificationOTP: hashedOTP,
-        otpExpires: { $gt: new Date(Date.now()) }
-    });
+    if (!user || user.isVerified || !user.verificationOTP || !user.otpExpires) {
+        throw new AppError('Invalid or expired OTP code', 400);
+    }
 
-    if (!user) {
+    if (user.otpLockUntil && user.otpLockUntil.getTime() > Date.now()) {
+        throw new AppError(
+            'Too many failed verification attempts. Please try again after 15 minutes.',
+            429
+        );
+    }
+
+    if (user.otpExpires.getTime() <= Date.now()) {
+        throw new AppError('Invalid or expired OTP code', 400);
+    }
+
+    const hashedInput = crypto.createHash('sha256').update(otp).digest();
+    const storedHash = Buffer.from(user.verificationOTP, 'hex');
+    const isMatch =
+        hashedInput.length === storedHash.length &&
+        crypto.timingSafeEqual(hashedInput, storedHash);
+
+    if (!isMatch) {
+        const nextAttempts = (user.otpAttempts ?? 0) + 1;
+        if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+            user.otpAttempts = 0;
+            user.otpLockUntil = new Date(Date.now() + OTP_LOCK_MS);
+            await user.save({ validateBeforeSave: false });
+            throw new AppError(
+                'Too many failed verification attempts. Please try again after 15 minutes.',
+                429
+            );
+        }
+        user.otpAttempts = nextAttempts;
+        await user.save({ validateBeforeSave: false });
         throw new AppError('Invalid or expired OTP code', 400);
     }
 
     user.isVerified = true;
     user.verificationOTP = undefined;
     user.otpExpires = undefined;
+    user.otpAttempts = 0;
+    user.otpLockUntil = undefined;
 
     await user.save({ validateBeforeSave: false });
     return user;
-}
+};
 
-// Resend OTP Service
+// Resend OTP Service (returns silently for unknown or already-verified emails to prevent enumeration)
 export const resendOTP = async (email: string): Promise<void> => {
     const user = await User.findOne({ email });
 
-    if (!user) {
-        throw new AppError('No account found with this email address.', 404);
-    }
-
-    if (user.isVerified) {
-        throw new AppError('This account is already verified. Please login.', 400);
+    if (!user || user.isVerified || user.status !== 'active') {
+        return;
     }
 
     const otp = user.generateOTP();
@@ -113,7 +136,7 @@ export const resendOTP = async (email: string): Promise<void> => {
     } catch (error) {
         throw new AppError('Email could not be sent. Please try again.', 500);
     }
-}
+};
 
 /**
  * @desc User Login Logic
@@ -236,8 +259,9 @@ export const resetPasswordLogic = async (resetToken: string, newPassword: string
     user.password = newPassword;
     user.resetPasswordToken = undefined;
     user.resetPasswordExpire = undefined;
-    // Revoke all active sessions so compromised devices must re-authenticate
+    // Revoke all active sessions & invalidate all previously issued JWTs
     user.sessions = [];
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
 
     // Completing email-based reset proves mailbox ownership
     if (!user.isVerified) {

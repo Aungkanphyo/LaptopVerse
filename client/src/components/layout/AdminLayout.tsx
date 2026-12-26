@@ -5,6 +5,7 @@ import { Navigate } from "react-router-dom";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { useAdminChatSync } from "@/features/chat/hooks/useAdminChatSync";
+import { useAuthBootstrap } from "@/hooks/useAuthBootstrap";
 import { Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -13,6 +14,7 @@ const AdminLayout = () => {
     const [collapsed, setCollapsed] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
 
+    useAuthBootstrap();
     const { totalUnreadMessages } = useAdminChatSync();
 
     // Protection logic inside the layout as well

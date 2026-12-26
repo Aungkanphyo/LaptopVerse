@@ -27,7 +27,7 @@ const Login = () => {
     // Local States
     const [apiError, setApiError] = useState<string | null>(null);
     const [is2FARequired, setIs2FARequired] = useState<boolean>(false); // 2FA Form State
-    const [userIdFor2FA, setUserIdFor2FA] = useState<string | null>(null);
+    const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
     const [twoFactorCode, setTwoFactorCode] = useState<string>('');
 
     const clearUrlError = () => {
@@ -45,10 +45,10 @@ const Login = () => {
             clearUrlError();
             const response = await login(data).unwrap();
 
-            // backend requests 2FA, it will transition to the 2FA step
+            // backend requests 2FA, transition to the 2FA step with the signed challenge token
             if (response.require2FA) {
                 setIs2FARequired(true);
-                setUserIdFor2FA(response.userId);
+                setTwoFactorToken(response.twoFactorToken);
                 return;
             }
 
@@ -80,7 +80,7 @@ const Login = () => {
     // 2FA Verification Submit Handler
     const handle2FASubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!userIdFor2FA || !twoFactorCode) {
+        if (!twoFactorToken || !twoFactorCode) {
             setApiError('Please enter your 6-digit authentication code.');
             return;
         }
@@ -88,8 +88,8 @@ const Login = () => {
         try {
             setApiError(null);
             const response = await login2FA({
-                userId: userIdFor2FA,
-                token: twoFactorCode
+                twoFactorToken,
+                token: twoFactorCode,
             }).unwrap();
 
             // 2FA pass send user and token to redux and then redirect to home page
@@ -172,6 +172,8 @@ const Login = () => {
                                 type="button"
                                 onClick={() => {
                                     setIs2FARequired(false);
+                                    setTwoFactorToken(null);
+                                    setTwoFactorCode('');
                                     setApiError(null);
                                 }}
                                 className="text-xs text-blue-500 hover:underline"

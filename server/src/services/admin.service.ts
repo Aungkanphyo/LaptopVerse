@@ -6,20 +6,25 @@ import { AppError } from "../utils/error.utils";
 import { withTransaction } from "../utils/transaction.util";
 import { createLog } from "./logger.service";
 
+const USER_FILTER_FIELDS = ['role', 'status', 'isVerified'];
+const USER_SORT_FIELDS = ['createdAt', 'fullName', 'email', 'role', 'status'];
+
 export const getAllUsers = async (queryStr: any) => {
     const features = new APIFeatures(
-        User.find().select('-password -verificationOTP -otpExpires -resetPasswordToken -resetPasswordExpire -twoFactorSecret -lastUsed2FAToken'),
+        User.find().select(
+            '-password -verificationOTP -otpExpires -resetPasswordToken -resetPasswordExpire -twoFactorSecret -lastUsed2FAToken -sessions'
+        ),
         queryStr
     )
-        .search(['fullName', 'email']) // Search by fullName and email
-        .filter();
+        .search(['fullName', 'email'])
+        .filter({ allowedFields: USER_FILTER_FIELDS, numericFields: [] });
 
     const totalUsers = await features.query.clone().countDocuments();
-    const users = await features.sort().paginate().query;
+    const users = await features.sort(USER_SORT_FIELDS).paginate().query;
 
     return {
         users,
-        totalUsers
+        totalUsers,
     };
 };
 
@@ -240,6 +245,11 @@ export const updateUserStatus = async (
 
         const oldStatus = user.status;
         user.status = newStatus;
+        // Immediately revoke all sessions & JWTs when banning or deactivating an account
+        if (newStatus === 'banned' || newStatus === 'deactivated') {
+            user.sessions = [];
+            user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+        }
         await user.save({ session });
 
         const logAction =

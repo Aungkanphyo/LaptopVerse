@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler";
 import { AppError } from "../utils/error.utils";
 import { JwtPayload } from "jsonwebtoken";
-import { clearAccessTokenCookie, clearTokensFromCookie, verifyAccessToken, verifyRefreshToken } from "../utils/jwt.utils";
+import { clearAccessTokenCookie, clearTokensFromCookie, TokenPayload, verifyAccessToken, verifyRefreshToken } from "../utils/jwt.utils";
 import User, { IUserDocument } from "../models/user.model";
 import { getInactiveAccountMessage } from "../services/auth.service";
 
@@ -30,7 +30,7 @@ export const protect = asyncHandler(async (req: Request, res: Response, next: Ne
     }
 
     // Check token
-    let decoded: JwtPayload | string;
+    let decoded: TokenPayload;
     try {
         decoded = verifyAccessToken(token); // Verify from JWT utility
     } catch (error) {
@@ -39,12 +39,12 @@ export const protect = asyncHandler(async (req: Request, res: Response, next: Ne
     }
 
     // Searching for the User in the Database using the ID retrieved from the token
-    if(typeof decoded !== 'string' && decoded.id) {
+    if (decoded && decoded.id && decoded.sid) {
         // Find User without Password
         const user = await User.findById(decoded.id);
 
-        if(!user) {
-            // If the token exists but the user does not(e.g if the user has been deleted)
+        if (!user) {
+            clearTokensFromCookie(res);
             return next(new AppError('User belonging to this token no longer exists.', 401));
         }
 
@@ -53,14 +53,24 @@ export const protect = asyncHandler(async (req: Request, res: Response, next: Ne
             return next(new AppError(getInactiveAccountMessage(user.status), 403));
         }
 
+        // Enforce global revocation (tokenVersion) and per-session revocation (sid)
+        const tokenVersionMatches = (decoded.tv ?? 0) === (user.tokenVersion ?? 0);
+        const sessionExists = user.sessions.some((s) => s._id.toString() === decoded.sid);
+        if (!tokenVersionMatches || !sessionExists) {
+            clearTokensFromCookie(res);
+            return next(new AppError('Session has been revoked or expired. Please log in again.', 401));
+        }
+
         // Insert User Information into Request Object
         req.user = user as IUserDocument;
         req.userId = user._id.toString();
         req.role = user.role;
+        req.sessionId = decoded.sid;
 
         next();
     } else {
-        return next(new AppError('Invalid token structure.', 401));
+        clearTokensFromCookie(res);
+        return next(new AppError('Invalid or outdated session token. Please log in again.', 401));
     }
 });
 
@@ -75,7 +85,7 @@ const hasValidRefreshCookie = (refreshCookie?: string): boolean => {
     if (!refreshCookie) return false;
     try {
         const decoded = verifyRefreshToken(refreshCookie);
-        return typeof decoded !== 'string' && Boolean(decoded.id);
+        return Boolean(decoded?.id && decoded?.sid);
     } catch {
         return false;
     }
@@ -104,9 +114,10 @@ export const optionalAuth = (req: Request, res: Response, next: NextFunction) =>
 
     try {
         const decoded = verifyAccessToken(token);
-        if (typeof decoded !== 'string' && decoded.id) {
+        if (decoded && decoded.id && decoded.sid) {
             req.userId = decoded.id;
             req.role = decoded.role;
+            req.sessionId = decoded.sid;
             return next();
         }
     } catch {
