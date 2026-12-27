@@ -196,11 +196,15 @@ export interface ProductVisibilityOptions {
     includeOutOfStock?: boolean;
 }
 
+export type StockStatusFilter = 'in_stock' | 'out_of_stock';
+
+const VALID_STOCK_STATUSES = new Set<StockStatusFilter>(['in_stock', 'out_of_stock']);
+
 const stripStockQueryParams = (query: Record<string, any>): Record<string, any> => {
     const sanitized: Record<string, any> = {};
 
     for (const [key, value] of Object.entries(query)) {
-        if (key === 'stock' || key.startsWith('stock[')) {
+        if (key === 'stock' || key === 'stockStatus' || key.startsWith('stock[')) {
             continue;
         }
         sanitized[key] = value;
@@ -231,13 +235,23 @@ export const getAllProducts = async (
     const page = Math.max(1, parseInt(rawQuery.page as string, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(rawQuery.limit as string, 10) || 10));
 
-    // Handle productType filter separately so legacy docs without productType still count as laptops
-    const { productType, ...rawRestQuery } = rawQuery;
-    const restQuery = includeOutOfStock ? rawRestQuery : stripStockQueryParams(rawRestQuery);
+    // Handle productType & stockStatus filters separately so legacy docs without productType still count as laptops
+    const { productType, stockStatus, ...rawRestQuery } = rawQuery;
+    const normalizedStockStatus =
+        includeOutOfStock &&
+        typeof stockStatus === 'string' &&
+        VALID_STOCK_STATUSES.has(stockStatus as StockStatusFilter)
+            ? (stockStatus as StockStatusFilter)
+            : undefined;
+
+    const shouldStripStockParams = !includeOutOfStock || Boolean(normalizedStockStatus);
+    const restQuery = shouldStripStockParams ? stripStockQueryParams(rawRestQuery) : rawRestQuery;
     const baseFilter: Record<string, any> = {};
 
-    if (!includeOutOfStock) {
+    if (!includeOutOfStock || normalizedStockStatus === 'in_stock') {
         baseFilter.stock = { $gt: 0 };
+    } else if (normalizedStockStatus === 'out_of_stock') {
+        baseFilter.stock = { $lte: 0 };
     }
 
     if (productType === 'laptop') {
@@ -270,9 +284,9 @@ export const getAllProducts = async (
     const features = new APIFeatures(Product.find(baseFilter), restQuery)
         .search(['name', 'description'], extraConditions)
         .filter({
-            allowedFields: includeOutOfStock
-                ? PRODUCT_FILTER_FIELDS
-                : PRODUCT_FILTER_FIELDS.filter((f) => f !== 'stock'),
+            allowedFields: shouldStripStockParams
+                ? PRODUCT_FILTER_FIELDS.filter((f) => f !== 'stock')
+                : PRODUCT_FILTER_FIELDS,
         });
 
     const totalDocs = await features.query.clone().countDocuments();
@@ -298,7 +312,7 @@ export const getProductStats = async () => {
     const [totalProducts, inStock, outOfStock, laptopCount, accessoryCount] = await Promise.all([
         Product.countDocuments(),
         Product.countDocuments({ stock: { $gt: 0 } }),
-        Product.countDocuments({ stock: 0 }),
+        Product.countDocuments({ stock: { $lte: 0 } }),
         Product.countDocuments({
             $or: [{ productType: 'laptop' }, { productType: { $exists: false } }],
         }),

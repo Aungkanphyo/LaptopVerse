@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
     useGetAdminProductsQuery,
@@ -8,35 +8,99 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import Pagination from '@/components/common/Pagination';
-import { Plus, Package } from 'lucide-react';
+import { Plus, Package, AlertCircle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import type { IProduct } from '@/types/product.types';
-import type { TypeTab } from './components/products/ProductTableToolbar';
-import ProductStatsGrid from './components/products/ProductStatsGrid';
+import { getApiErrorMessage } from '@/utils/errorHelpers';
+import type { StockFilter, TypeTab } from './components/products/ProductTableToolbar';
+import ProductStatsGrid, {
+    type ProductStatCardId,
+} from './components/products/ProductStatsGrid';
 import ProductTableToolbar from './components/products/ProductTableToolbar';
 import { ProductTableRow, ProductTableSkeleton } from './components/products/ProductTableRow';
 import DeleteProductDialog from './components/products/DeleteProductDialog';
 
+const parseProductType = (raw: string | null): TypeTab =>
+    raw === 'laptop' || raw === 'accessory' ? raw : 'all';
+
+const parseStockStatus = (raw: string | null): StockFilter =>
+    raw === 'out_of_stock' || raw === 'in_stock' ? raw : 'all';
+
 const ProductList = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const [productToDelete, setProductToDelete] = useState<IProduct | null>(null);
+    const tableSectionRef = useRef<HTMLDivElement>(null);
 
-    const page = Number(searchParams.get('page')) || 1;
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
     const keyword = searchParams.get('keyword') || '';
     const limit = Number(searchParams.get('limit')) || 5;
-    const rawType = searchParams.get('productType');
-    const productType: TypeTab =
-        rawType === 'laptop' || rawType === 'accessory' ? rawType : 'all';
+    const productType = parseProductType(searchParams.get('productType'));
+    const stockStatus = parseStockStatus(searchParams.get('stockStatus'));
 
-    const { data, isLoading, isFetching } = useGetAdminProductsQuery({
+    const { data, isLoading, isFetching, isError, refetch } = useGetAdminProductsQuery({
         page,
         keyword,
         limit,
         ...(productType !== 'all' ? { productType } : {}),
+        ...(stockStatus !== 'all' ? { stockStatus } : {}),
     });
 
     const { data: statsData } = useGetProductStatsQuery();
     const [deleteProduct, { isLoading: isDeleting }] = useDeleteProductMutation();
+
+    const scrollTableIntoView = useCallback(() => {
+        tableSectionRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'nearest',
+        });
+    }, []);
+
+    const handleSelectStatCard = useCallback(
+        (cardId: ProductStatCardId) => {
+            let shouldScroll = false;
+
+            setSearchParams((prev) => {
+                const next = new URLSearchParams(prev);
+
+                switch (cardId) {
+                    case 'total':
+                        next.delete('productType');
+                        next.delete('stockStatus');
+                        break;
+                    case 'laptop':
+                        next.set('productType', 'laptop');
+                        next.delete('stockStatus');
+                        shouldScroll = true;
+                        break;
+                    case 'accessory':
+                        next.set('productType', 'accessory');
+                        next.delete('stockStatus');
+                        shouldScroll = true;
+                        break;
+                    case 'out_of_stock': {
+                        const isCurrentlyOutOfStock =
+                            prev.get('stockStatus') === 'out_of_stock';
+                        if (isCurrentlyOutOfStock) {
+                            next.delete('stockStatus');
+                        } else {
+                            next.set('stockStatus', 'out_of_stock');
+                            next.delete('productType');
+                            shouldScroll = true;
+                        }
+                        break;
+                    }
+                }
+
+                next.set('page', '1');
+                return next;
+            });
+
+            if (shouldScroll) {
+                scrollTableIntoView();
+            }
+        },
+        [setSearchParams, scrollTableIntoView]
+    );
 
     const handleTypeChange = useCallback(
         (nextType: TypeTab) => {
@@ -46,6 +110,22 @@ const ProductList = () => {
                     next.delete('productType');
                 } else {
                     next.set('productType', nextType);
+                }
+                next.set('page', '1');
+                return next;
+            });
+        },
+        [setSearchParams]
+    );
+
+    const handleStockStatusChange = useCallback(
+        (nextStatus: StockFilter) => {
+            setSearchParams((prev) => {
+                const next = new URLSearchParams(prev);
+                if (nextStatus === 'all') {
+                    next.delete('stockStatus');
+                } else {
+                    next.set('stockStatus', nextStatus);
                 }
                 next.set('page', '1');
                 return next;
@@ -93,6 +173,10 @@ const ProductList = () => {
         [setSearchParams]
     );
 
+    const handleResetFilters = useCallback(() => {
+        setSearchParams(new URLSearchParams({ limit: String(limit), page: '1' }));
+    }, [setSearchParams, limit]);
+
     const handleConfirmDelete = async () => {
         if (!productToDelete) return;
         try {
@@ -100,14 +184,30 @@ const ProductList = () => {
             toast.success('Product deleted successfully');
             setProductToDelete(null);
         } catch (error: unknown) {
-            const err = error as { data?: { message?: string } };
-            toast.error(err?.data?.message || 'Failed to delete product');
+            toast.error(getApiErrorMessage(error, 'Failed to delete product'));
         }
     };
+
+    const activeStatCard: ProductStatCardId | null =
+        stockStatus === 'out_of_stock'
+            ? 'out_of_stock'
+            : stockStatus === 'in_stock'
+              ? null
+              : productType === 'laptop'
+                ? 'laptop'
+                : productType === 'accessory'
+                  ? 'accessory'
+                  : 'total';
+
+    const hasActiveFilters =
+        Boolean(keyword) || productType !== 'all' || stockStatus !== 'all';
 
     const totalItems = data?.total || 0;
     const startItem = totalItems > 0 ? (page - 1) * limit + 1 : 0;
     const endItem = Math.min(page * limit, totalItems);
+
+    const isOutOfStockEmpty =
+        stockStatus === 'out_of_stock' && !keyword && productType === 'all';
 
     return (
         <div className="space-y-8">
@@ -130,79 +230,133 @@ const ProductList = () => {
                 </Button>
             </div>
 
-            {/* Stats Cards */}
-            <ProductStatsGrid stats={statsData?.stats} />
+            {/* Interactive Stats Cards */}
+            <ProductStatsGrid
+                stats={statsData?.stats}
+                activeCard={activeStatCard}
+                onSelectCard={handleSelectStatCard}
+            />
 
             {/* Table Container Card */}
-            <Card className="border border-slate-800/80 shadow-2xl overflow-hidden bg-[#0e1322] rounded-3xl">
-                <ProductTableToolbar
-                    keyword={keyword}
-                    productType={productType}
-                    limit={limit}
-                    stats={statsData?.stats}
-                    onSearchChange={handleSearchChange}
-                    onTypeChange={handleTypeChange}
-                    onLimitChange={handleLimitChange}
-                />
+            <div ref={tableSectionRef}>
+                <Card className="border border-slate-800/80 shadow-2xl overflow-hidden bg-[#0e1322] rounded-3xl">
+                    <ProductTableToolbar
+                        keyword={keyword}
+                        productType={productType}
+                        stockStatus={stockStatus}
+                        limit={limit}
+                        stats={statsData?.stats}
+                        onSearchChange={handleSearchChange}
+                        onTypeChange={handleTypeChange}
+                        onStockStatusChange={handleStockStatusChange}
+                        onLimitChange={handleLimitChange}
+                    />
 
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left">
-                        <thead className="bg-[#070913]/60 text-[11px] uppercase tracking-wider text-slate-400 font-bold border-b border-slate-800/80">
-                            <tr>
-                                <th className="px-6 py-4">Product Details</th>
-                                <th className="px-6 py-4">Type</th>
-                                <th className="px-6 py-4">Category</th>
-                                <th className="px-6 py-4">Brand</th>
-                                <th className="px-6 py-4">Price</th>
-                                <th className="px-6 py-4">Stock Status</th>
-                                <th className="px-6 py-4 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-800/60">
-                            {isLoading || isFetching ? (
-                                <ProductTableSkeleton rows={limit} />
-                            ) : data?.products && data.products.length > 0 ? (
-                                data.products.map((product) => (
-                                    <ProductTableRow
-                                        key={product._id}
-                                        product={product}
-                                        isDeleting={isDeleting}
-                                        onDeleteClick={setProductToDelete}
+                    {isError ? (
+                        <div className="py-16 px-6 flex flex-col items-center justify-center text-center gap-3">
+                            <div className="size-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center">
+                                <AlertCircle className="size-6 text-rose-400" />
+                            </div>
+                            <p className="text-base font-bold text-white">
+                                Failed to load products
+                            </p>
+                            <p className="text-sm text-slate-400">
+                                Please try refreshing the product list.
+                            </p>
+                            <Button
+                                type="button"
+                                onClick={() => refetch()}
+                                className="mt-2 rounded-full px-6 bg-blue-600 hover:bg-blue-500 text-white cursor-pointer"
+                            >
+                                <RefreshCw className="size-4 mr-2" />
+                                Retry
+                            </Button>
+                        </div>
+                    ) : (
+                        <>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left">
+                                    <thead className="bg-[#070913]/60 text-[11px] uppercase tracking-wider text-slate-400 font-bold border-b border-slate-800/80">
+                                        <tr>
+                                            <th className="px-6 py-4">Product Details</th>
+                                            <th className="px-6 py-4">Type</th>
+                                            <th className="px-6 py-4">Category</th>
+                                            <th className="px-6 py-4">Brand</th>
+                                            <th className="px-6 py-4">Price</th>
+                                            <th className="px-6 py-4">Stock Status</th>
+                                            <th className="px-6 py-4 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-800/60">
+                                        {isLoading || isFetching ? (
+                                            <ProductTableSkeleton rows={limit} />
+                                        ) : data?.products && data.products.length > 0 ? (
+                                            data.products.map((product) => (
+                                                <ProductTableRow
+                                                    key={product._id}
+                                                    product={product}
+                                                    isDeleting={isDeleting}
+                                                    onDeleteClick={setProductToDelete}
+                                                />
+                                            ))
+                                        ) : (
+                                            <tr>
+                                                <td colSpan={7} className="px-6 py-20 text-center">
+                                                    <div className="flex flex-col items-center gap-3">
+                                                        <div className="size-16 rounded-2xl bg-slate-800/50 border border-slate-800 flex items-center justify-center">
+                                                            <Package className="size-8 text-slate-600" />
+                                                        </div>
+                                                        <div className="text-slate-300 font-semibold">
+                                                            {isOutOfStockEmpty
+                                                                ? 'No out-of-stock products'
+                                                                : 'No products found'}
+                                                        </div>
+                                                        {isOutOfStockEmpty && (
+                                                            <p className="text-xs text-slate-500">
+                                                                All products currently have stock available.
+                                                            </p>
+                                                        )}
+                                                        {hasActiveFilters && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="outline"
+                                                                size="sm"
+                                                                onClick={handleResetFilters}
+                                                                className="mt-1 border-slate-700 text-slate-300 hover:bg-slate-800 rounded-xl cursor-pointer"
+                                                            >
+                                                                {isOutOfStockEmpty
+                                                                    ? 'Show All Products'
+                                                                    : 'Clear Filters'}
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {/* Footer Pagination */}
+                            <div className="p-6 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div className="text-sm font-semibold text-slate-400">
+                                    Show {startItem} to {endItem} of {totalItems} products
+                                </div>
+
+                                {data && totalItems > 0 && (
+                                    <Pagination
+                                        currentPage={page}
+                                        totalPages={
+                                            data.totalPages || Math.ceil(totalItems / limit)
+                                        }
+                                        onPageChange={handlePageChange}
                                     />
-                                ))
-                            ) : (
-                                <tr>
-                                    <td colSpan={7} className="px-6 py-20 text-center">
-                                        <div className="flex flex-col items-center gap-3">
-                                            <div className="size-16 rounded-2xl bg-slate-800/50 border border-slate-800 flex items-center justify-center">
-                                                <Package className="size-8 text-slate-600" />
-                                            </div>
-                                            <div className="text-slate-400 font-semibold">
-                                                No products found
-                                            </div>
-                                        </div>
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                {/* Footer Pagination */}
-                <div className="p-6 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="text-sm font-semibold text-slate-400">
-                        Show {startItem} to {endItem} of {totalItems} products
-                    </div>
-
-                    {data && (
-                        <Pagination
-                            currentPage={page}
-                            totalPages={data.totalPages || Math.ceil(totalItems / limit)}
-                            onPageChange={handlePageChange}
-                        />
+                                )}
+                            </div>
+                        </>
                     )}
-                </div>
-            </Card>
+                </Card>
+            </div>
 
             {/* Delete Confirmation Modal */}
             <DeleteProductDialog
