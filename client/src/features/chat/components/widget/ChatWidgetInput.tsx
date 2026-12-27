@@ -6,6 +6,7 @@ import { useUploadChatImageMutation } from '../../chatApiSlice';
 
 interface ChatWidgetInputProps {
     conversationId?: string;
+    onEnsureConversation?: () => Promise<string | undefined>;
     replyingTo: IChatMessage | null;
     editingMessage: IChatMessage | null;
     onCancelReply: () => void;
@@ -14,6 +15,7 @@ interface ChatWidgetInputProps {
 
 export const ChatWidgetInput: React.FC<ChatWidgetInputProps> = ({
     conversationId,
+    onEnsureConversation,
     replyingTo,
     editingMessage,
     onCancelReply,
@@ -97,12 +99,11 @@ export const ChatWidgetInput: React.FC<ChatWidgetInputProps> = ({
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!conversationId) return;
 
         const trimmed = messageText.trim();
 
         if (isEditing && editingMessage) {
-            if (!trimmed) return;
+            if (!conversationId || !trimmed) return;
             if (trimmed !== editingMessage.text) {
                 socket.emit('edit_message', {
                     conversationId,
@@ -115,6 +116,9 @@ export const ChatWidgetInput: React.FC<ChatWidgetInputProps> = ({
         }
 
         if (!trimmed && !selectedImageFile) return;
+
+        const resolvedConversationId = conversationId ?? (await onEnsureConversation?.());
+        if (!resolvedConversationId) return;
 
         const replyTargetId = replyingTo?._id;
 
@@ -129,7 +133,7 @@ export const ChatWidgetInput: React.FC<ChatWidgetInputProps> = ({
             }
 
             socket.emit('send_message', {
-                conversationId,
+                conversationId: resolvedConversationId,
                 text: trimmed,
                 imageUrl: uploadedImageUrl,
                 ...(replyTargetId ? { replyTo: replyTargetId } : {}),
@@ -138,7 +142,6 @@ export const ChatWidgetInput: React.FC<ChatWidgetInputProps> = ({
             setMessageText('');
             clearSelectedImage();
             onCancelReply();
-            if (replyingTo) onCancelReply();
             isTypingEmittedRef.current = false;
         } catch (error) {
             console.error('Failed to send message:', error);
@@ -219,7 +222,7 @@ export const ChatWidgetInput: React.FC<ChatWidgetInputProps> = ({
                         <button
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
-                            disabled={isUploadingImage || !conversationId}
+                            disabled={isUploadingImage || (!conversationId && !onEnsureConversation)}
                             className="p-2 rounded-xl bg-slate-800/80 text-slate-300 hover:text-white hover:bg-slate-700 transition disabled:opacity-50"
                             title="Attach image"
                         >
@@ -246,9 +249,9 @@ export const ChatWidgetInput: React.FC<ChatWidgetInputProps> = ({
                 <button
                     type="submit"
                     disabled={
-                        !conversationId ||
+                        (!conversationId && !onEnsureConversation) ||
                         (isEditing
-                            ? !messageText.trim()
+                            ? !conversationId || !messageText.trim()
                             : (!messageText.trim() && !selectedImageFile) || isUploadingImage)
                     }
                     className={`disabled:opacity-50 text-white p-2 rounded-xl transition flex items-center justify-center cursor-pointer ${isEditing ? 'bg-amber-600 hover:bg-amber-500' : 'bg-blue-600 hover:bg-blue-500'

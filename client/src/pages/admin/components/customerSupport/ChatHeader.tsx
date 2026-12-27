@@ -1,5 +1,5 @@
 import React from 'react';
-import { Archive, ArrowLeft, RotateCcw } from 'lucide-react';
+import { Archive, ArrowLeft, RotateCcw, Trash2 } from 'lucide-react';
 import type { IConversation } from '@/types/chat.types';
 import { getConversationDisplayName } from '@/features/chat/utils/chatHelpers';
 
@@ -7,7 +7,9 @@ interface ChatHeaderProps {
     conversation: IConversation;
     isOnline: boolean;
     isUpdatingStatus: boolean;
+    isDeleting: boolean;
     onToggleStatus: () => void;
+    onDelete: () => void;
     onBack?: () => void;
 }
 
@@ -15,7 +17,9 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
     conversation,
     isOnline,
     isUpdatingStatus,
+    isDeleting,
     onToggleStatus,
+    onDelete,
     onBack,
 }) => {
     return (
@@ -61,28 +65,42 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                 </div>
             </div>
 
-            <button
-                type="button"
-                onClick={onToggleStatus}
-                disabled={isUpdatingStatus}
-                className={`text-xs px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5 border transition disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap ${conversation.status === 'active'
-                        ? 'border-amber-500/30 text-amber-400 bg-amber-500/10 hover:bg-amber-500/20'
-                        : 'border-emerald-500/30 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20'
-                    }`}
-            >
-                {conversation.status === 'active' ? (
-                    <>
-                        <Archive className="w-3.5 h-3.5 shrink-0" />
-                        <span className="hidden sm:inline">Archive Chat</span>
-                        <span className="sm:hidden">Archive</span>
-                    </>
-                ) : (
-                    <>
-                        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                        <span>Unarchive</span>
-                    </>
-                )}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+                <button
+                    type="button"
+                    onClick={onToggleStatus}
+                    disabled={isUpdatingStatus || isDeleting}
+                    className={`text-xs px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5 border transition disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap ${conversation.status === 'active'
+                            ? 'border-amber-500/30 text-amber-400 bg-amber-500/10 hover:bg-amber-500/20'
+                            : 'border-emerald-500/30 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20'
+                        }`}
+                >
+                    {conversation.status === 'active' ? (
+                        <>
+                            <Archive className="w-3.5 h-3.5 shrink-0" />
+                            <span className="hidden sm:inline">Archive Chat</span>
+                            <span className="sm:hidden">Archive</span>
+                        </>
+                    ) : (
+                        <>
+                            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                            <span>Unarchive</span>
+                        </>
+                    )}
+                </button>
+
+                <button
+                    type="button"
+                    onClick={onDelete}
+                    disabled={isDeleting || isUpdatingStatus}
+                    aria-label="Delete conversation"
+                    title="Delete conversation"
+                    className="text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 border border-rose-500/30 text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 transition disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden lg:inline">Delete</span>
+                </button>
+            </div>
         </div>
     );
 };

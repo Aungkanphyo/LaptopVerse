@@ -23,6 +23,7 @@ const FloatingChatWidgetContent: React.FC = () => {
         isAdminTyping,
         unreadCount,
         ensureGuestSession,
+        ensureConversation,
         clearUnreadIfNeeded,
         deleteMessage,
     } = useCustomerChat(isOpen);
@@ -75,6 +76,7 @@ const FloatingChatWidgetContent: React.FC = () => {
                     <ChatWidgetInput
                         key={`${conversationId ?? 'none'}-${editingMessage?._id ?? 'compose'}`}
                         conversationId={conversationId}
+                        onEnsureConversation={ensureConversation}
                         replyingTo={replyingTo}
                         editingMessage={editingMessage}
                         onCancelReply={() => setReplyingTo(null)}

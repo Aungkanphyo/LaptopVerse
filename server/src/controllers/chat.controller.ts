@@ -144,6 +144,16 @@ export const updateConversationStatus = asyncHandler(async (req: Request, res: R
     });
 });
 
+export const deleteConversation = asyncHandler(async (req: Request, res: Response) => {
+    const { conversationId } = req.params;
+    const result = await ChatService.deleteConversation({ conversationId });
+    return res.status(200).json({
+        success: true,
+        message: 'Conversation deleted successfully.',
+        conversationId: result.conversationId,
+    });
+});
+
 export const uploadChatImage = asyncHandler(async (req: Request, res: Response) => {
     const verifiedGuestId = req.userId ? undefined : resolveVerifiedGuestId(req);
     if (!req.userId && !verifiedGuestId) {

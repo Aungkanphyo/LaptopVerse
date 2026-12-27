@@ -215,4 +215,35 @@ export class ChatService {
         }
         return conversation;
     };
+
+    /**
+     * Permanently delete a conversation and all of its messages.
+     */
+    static async deleteConversation({ conversationId }: { conversationId: string }) {
+        if (!mongoose.isValidObjectId(conversationId)) {
+            throw new AppError('Invalid conversation ID.', 400);
+        }
+
+        const conversation = await Conversation.findById(conversationId);
+
+        if (!conversation) {
+            throw new AppError('Conversation not found.', 404);
+        }
+
+        await Message.deleteMany({ conversationId: conversation._id });
+        await Conversation.findByIdAndDelete(conversation._id);
+
+        const deletedId = conversation._id.toString();
+
+        try {
+            const io = getIO();
+            io.to(`conversation_${deletedId}`)
+                .to('admin_room')
+                .emit('conversation_deleted', { conversationId: deletedId });
+        } catch {
+            // Socket not initialized
+        }
+
+        return { conversationId: deletedId };
+    }
 }

@@ -31,6 +31,7 @@ export const useCustomerChat = (isOpen: boolean) => {
     const [isSupportOnline, setIsSupportOnline] = useState(false);
     const [isAdminTyping, setIsAdminTyping] = useState(false);
     const [unreadCount, setUnreadCount] = useState(0);
+    const [awaitingReopen, setAwaitingReopen] = useState(false);
 
     // Keep latest open state accessible inside socket callbacks without re-subscribing
     const isOpenRef = useRef(isOpen);
@@ -45,8 +46,10 @@ export const useCustomerChat = (isOpen: boolean) => {
     const guestToken = isAuthenticated ? undefined : storedGuestToken;
     const hasIdentity = isAuthenticated || guestRequested;
 
-    const [getOrCreateConversation, { data: convRes, isLoading: isConvLoading }] =
-        useGetOrCreateConversationMutation();
+    const [
+        getOrCreateConversation,
+        { data: convRes, isLoading: isConvLoading, reset: resetConversation },
+    ] = useGetOrCreateConversationMutation();
     const [markAsRead] = useMarkConversationAsReadMutation();
 
     const conversationId = convRes?.conversation?._id;
@@ -60,7 +63,33 @@ export const useCustomerChat = (isOpen: boolean) => {
         if (!isAuthenticated) {
             setGuestRequested(true);
         }
+        setAwaitingReopen(false);
     }, [isAuthenticated]);
+
+    const ensureConversation = useCallback(async (): Promise<string | undefined> => {
+        if (conversationId) return conversationId;
+        setAwaitingReopen(false);
+        const actorKey = isAuthenticated ? `user:${user?._id ?? 'unknown'}` : 'guest';
+        const currentGuestToken = !isAuthenticated ? getStoredGuestToken() : undefined;
+        try {
+            initializedActorRef.current = actorKey;
+            const res = await getOrCreateConversation(
+                currentGuestToken ? { guestToken: currentGuestToken } : undefined
+            ).unwrap();
+
+            if (!isAuthenticated && res.guestId && res.guestToken) {
+                saveGuestSession(res.guestId, res.guestToken);
+                setStoredGuestId(res.guestId);
+                setStoredGuestToken(res.guestToken);
+            }
+
+            socket.emit('join_conversation', res.conversation._id);
+            return res.conversation._id;
+        } catch {
+            initializedActorRef.current = null;
+            return undefined;
+        }
+    }, [conversationId, isAuthenticated, user?._id, getOrCreateConversation]);
 
     const clearUnreadIfNeeded = useCallback(() => {
         if (conversationId && unreadCount > 0) {
@@ -79,7 +108,7 @@ export const useCustomerChat = (isOpen: boolean) => {
 
     // Fetch or create conversation once chat becomes active for current actor
     useEffect(() => {
-        if (!hasIdentity) return;
+        if (!hasIdentity || awaitingReopen) return;
 
         const actorKey = isAuthenticated ? `user:${user?._id ?? 'unknown'}` : 'guest';
         if (initializedActorRef.current === actorKey) return;
@@ -113,7 +142,7 @@ export const useCustomerChat = (isOpen: boolean) => {
             .catch(() => {
                 initializedActorRef.current = null;
             });
-    }, [hasIdentity, isAuthenticated, user?._id, getOrCreateConversation, markAsRead]);
+    }, [hasIdentity, awaitingReopen, isAuthenticated, user?._id, getOrCreateConversation, markAsRead]);
 
     // Connect socket & track support online/offline presence
     useEffect(() => {
@@ -225,10 +254,20 @@ export const useCustomerChat = (isOpen: boolean) => {
             }
         };
 
+        const handleConversationDeleted = (data: { conversationId: string }) => {
+            if (String(data.conversationId) !== String(conversationId)) return;
+            setIsAdminTyping(false);
+            setUnreadCount(0);
+            initializedActorRef.current = null;
+            setAwaitingReopen(true);
+            resetConversation();
+        };
+
         socket.on('receive_message', handleReceiveMessage);
         socket.on('message_updated', handleMessageMutated);
         socket.on('message_deleted', handleMessageMutated);
         socket.on('user_typing', handleUserTyping);
+        socket.on('conversation_deleted', handleConversationDeleted);
 
         return () => {
             socket.emit('leave_conversation', conversationId);
@@ -237,8 +276,18 @@ export const useCustomerChat = (isOpen: boolean) => {
             socket.off('message_updated', handleMessageMutated);
             socket.off('message_deleted', handleMessageMutated);
             socket.off('user_typing', handleUserTyping);
+            socket.off('conversation_deleted', handleConversationDeleted);
         };
-    }, [conversationId, isAuthenticated, user?._id, guestId, guestToken, dispatch, markAsRead]);
+    }, [
+        conversationId,
+        isAuthenticated,
+        user?._id,
+        guestId,
+        guestToken,
+        dispatch,
+        markAsRead,
+        resetConversation,
+    ]);
 
     return {
         conversationId,
@@ -249,6 +298,7 @@ export const useCustomerChat = (isOpen: boolean) => {
         isAdminTyping,
         unreadCount,
         ensureGuestSession,
+        ensureConversation,
         clearUnreadIfNeeded,
         deleteMessage,
     };

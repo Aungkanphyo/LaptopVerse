@@ -5,6 +5,7 @@ import {
     markAsRead,
     getAllConversations,
     updateConversationStatus,
+    deleteConversation,
     uploadChatImage
 } from '../controllers/chat.controller';
 import { authorize, optionalAuth, protect } from '../middlewares/auth.middleware';
@@ -48,6 +49,13 @@ router.patch(
     protect,
     authorize('admin', 'manager'),
     updateConversationStatus
+);
+
+router.delete(
+    '/conversation/:conversationId',
+    protect,
+    authorize('admin', 'manager'),
+    deleteConversation
 );
 
 router.post(

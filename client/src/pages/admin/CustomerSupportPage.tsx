@@ -1,7 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { Headset } from 'lucide-react';
+import { toast } from 'sonner';
 import {
+    useDeleteConversationMutation,
     useGetAllConversationsQuery,
     useGetMessagesByConversationQuery,
     useMarkConversationAsReadMutation,
@@ -14,7 +16,9 @@ import { ChatHeader } from './components/customerSupport/ChatHeader';
 import { MessageList } from './components/customerSupport/MessageList';
 import { ChatInput } from './components/customerSupport/ChatInput';
 import { ImageLightbox } from './components/customerSupport/ImageLightbox';
+import { DeleteConversationDialog } from './components/customerSupport/DeleteConversationDialog';
 import { getConversationActorId, getConversationDisplayName } from '@/features/chat/utils/chatHelpers';
+import { getApiErrorMessage } from '@/utils/errorHelpers';
 import { socket } from '@/lib/socket';
 
 const CustomerSupportPage: React.FC = () => {
@@ -24,6 +28,7 @@ const CustomerSupportPage: React.FC = () => {
     const [lightboxImage, setLightboxImage] = useState<string | null>(null);
     const [replyingTo, setReplyingTo] = useState<IChatMessage | null>(null);
     const [editingMessage, setEditingMessage] = useState<IChatMessage | null>(null);
+    const [conversationToDelete, setConversationToDelete] = useState<IConversation | null>(null);
 
     const {
         data: convRes,
@@ -59,6 +64,7 @@ const CustomerSupportPage: React.FC = () => {
     const { data: msgRes, isLoading: isMsgLoading } = useGetMessagesByConversationQuery(queryParams);
     const [markAsRead] = useMarkConversationAsReadMutation();
     const [updateStatus, { isLoading: isUpdatingStatus }] = useUpdateConversationStatusMutation();
+    const [deleteConversation, { isLoading: isDeletingConversation }] = useDeleteConversationMutation();
 
     const messages: IChatMessage[] = msgRes?.messages ?? [];
 
@@ -73,10 +79,23 @@ const CustomerSupportPage: React.FC = () => {
         refetchConvs();
     }, [refetchConvs]);
 
+    const handleConversationDeletedFromSocket = useCallback((deletedId: string) => {
+        setSelectedConvId((prev) => {
+            if (prev === deletedId) {
+                setReplyingTo(null);
+                setEditingMessage(null);
+                return null;
+            }
+            return prev;
+        });
+        setConversationToDelete((prev) => (prev?._id === deletedId ? null : prev));
+    }, []);
+
     const { onlineActorIds, isCustomerTyping } = useSupportSocket({
         selectedConvId,
         onRefetchConversations: handleRefetchConvs,
         onMarkAsRead: handleMarkAsRead,
+        onConversationDeleted: handleConversationDeletedFromSocket,
     });
 
     const handleSelectConversation = (conv: IConversation) => {
@@ -101,6 +120,27 @@ const CustomerSupportPage: React.FC = () => {
             setViewMode('active');
         }
         await updateStatus({ conversationId: selectedConv._id, status: nextStatus });
+    };
+
+    const handleRequestDeleteConversation = (conv: IConversation) => {
+        setConversationToDelete(conv);
+    };
+
+    const handleConfirmDeleteConversation = async () => {
+        if (!conversationToDelete) return;
+        const targetId = conversationToDelete._id;
+        try {
+            await deleteConversation({ conversationId: targetId }).unwrap();
+            if (selectedConvId === targetId) {
+                setSelectedConvId(null);
+                setReplyingTo(null);
+                setEditingMessage(null);
+            }
+            setConversationToDelete(null);
+            toast.success('Conversation deleted successfully.');
+        } catch (err) {
+            toast.error(getApiErrorMessage(err, 'Failed to delete conversation.'));
+        }
     };
 
     const handleStartReply = (msg: IChatMessage) => {
@@ -146,7 +186,9 @@ const CustomerSupportPage: React.FC = () => {
                 hasSelectedConversation={Boolean(selectedConv)}
                 onlineActorIds={onlineActorIds}
                 isLoading={isConvLoading}
+                deletingConvId={isDeletingConversation ? conversationToDelete?._id : null}
                 onSelectConversation={handleSelectConversation}
+                onDeleteConversation={handleRequestDeleteConversation}
             />
 
             <div
@@ -159,7 +201,9 @@ const CustomerSupportPage: React.FC = () => {
                             conversation={selectedConv}
                             isOnline={isSelectedOnline}
                             isUpdatingStatus={isUpdatingStatus}
+                            isDeleting={isDeletingConversation && conversationToDelete?._id === selectedConv._id}
                             onToggleStatus={handleStatusToggle}
+                            onDelete={() => handleRequestDeleteConversation(selectedConv)}
                             onBack={handleBackToList}
                         />
 
@@ -193,6 +237,13 @@ const CustomerSupportPage: React.FC = () => {
             </div>
 
             <ImageLightbox imageUrl={lightboxImage} onClose={() => setLightboxImage(null)} />
+
+            <DeleteConversationDialog
+                conversation={conversationToDelete}
+                isDeleting={isDeletingConversation}
+                onClose={() => setConversationToDelete(null)}
+                onConfirm={handleConfirmDeleteConversation}
+            />
         </div>
     );
 };
