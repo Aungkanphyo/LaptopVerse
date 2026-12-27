@@ -18,7 +18,8 @@ import {
 } from "../middlewares/validation";
 import { getManualPaymentSettingsAdmin, updateManualPaymentSettingsAdmin } from "../controllers/manualPaymentSettings.controller";
 import * as guideController from "../controllers/guide.controller";
-import * as contactSettingsController from "../controllers/contactSettings.controller"
+import * as contactSettingsController from "../controllers/contactSettings.controller";
+import { upload } from "../middlewares/upload.middleware";
 
 const router = Router();
 
@@ -77,8 +78,9 @@ router.patch('/brands/:id/toggle-status', brandController.toggleBrandStatus);
 
 // Guide Routes
 router.get("/guides", guideController.getAllGuidesAdmin);
-router.post("/guides", guideController.createGuide);
-router.put("/guides/:id", guideController.updateGuide);
+router.get("/guides/:id", guideController.getGuideByIdAdmin);
+router.post("/guides", upload.single("image"), guideController.createGuide);
+router.put("/guides/:id", upload.single("image"), guideController.updateGuide);
 router.delete("/guides/:id", authorize('admin'), guideController.deleteGuide);
 
 // Contact Settings Route (Admin Only)

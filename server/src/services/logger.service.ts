@@ -7,6 +7,7 @@ export const createLog = async(
         action: string;
         resource: string;
         resourceId?: string;
+        targetName?: string;
         details?: any;
         ipAddress?: string;
         userAgent?: string;

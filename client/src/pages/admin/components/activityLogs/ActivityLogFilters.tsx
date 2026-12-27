@@ -1,7 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { RotateCcw, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { RotateCcw, UserRound } from 'lucide-react';
 import { ACTION_FILTER_OPTIONS, RESOURCE_FILTER_OPTIONS } from './activityLogMeta';
 
 interface ActivityLogFiltersProps {
@@ -17,6 +15,9 @@ interface ActivityLogFiltersProps {
     onReset: () => void;
 }
 
+const SELECT_CLASS_NAME =
+    'h-10 rounded-xl border border-slate-800 bg-[#070913] px-3 text-sm text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer';
+
 const ActivityLogFilters = ({
     action,
     resource,
@@ -28,98 +29,81 @@ const ActivityLogFilters = ({
     onAdminIdChange,
     onLimitChange,
     onReset,
-}: ActivityLogFiltersProps) => {
-    const [adminIdDraft, setAdminIdDraft] = useState(adminId);
+}: ActivityLogFiltersProps) => (
+    <div className="p-6 border-b border-slate-800/80 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 flex-1">
+            <select
+                aria-label="Filter by area"
+                value={resource}
+                onChange={(e) => onResourceChange(e.target.value)}
+                className={SELECT_CLASS_NAME}
+            >
+                <option value="">All areas</option>
+                {RESOURCE_FILTER_OPTIONS.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                        {label}
+                    </option>
+                ))}
+            </select>
 
-    useEffect(() => {
-        setAdminIdDraft(adminId);
-    }, [adminId]);
+            <select
+                aria-label="Filter by action"
+                value={action}
+                onChange={(e) => onActionChange(e.target.value)}
+                className={SELECT_CLASS_NAME}
+            >
+                <option value="">All actions</option>
+                {ACTION_FILTER_OPTIONS.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                        {label}
+                    </option>
+                ))}
+            </select>
 
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            const trimmed = adminIdDraft.trim();
-            if (trimmed !== adminId) {
-                onAdminIdChange(trimmed);
-            }
-        }, 400);
-        return () => clearTimeout(timer);
-    }, [adminIdDraft, adminId, onAdminIdChange]);
-
-    return (
-        <div className="p-6 border-b border-slate-800/80 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 flex-1">
-                {/* Action Select */}
-                <select
-                    aria-label="Filter by action"
-                    value={action}
-                    onChange={(e) => onActionChange(e.target.value)}
-                    className="h-10 rounded-xl border border-slate-800 bg-[#070913] px-3 text-sm text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+            {/* Admin filter is applied by clicking an admin's name in the table. */}
+            {adminId && (
+                <button
+                    type="button"
+                    onClick={() => onAdminIdChange('')}
+                    className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border border-blue-500/30 bg-blue-500/10 text-sm text-blue-300 hover:bg-blue-500/20 transition-colors cursor-pointer"
                 >
-                    <option value="">All Actions</option>
-                    {ACTION_FILTER_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                            {opt}
-                        </option>
-                    ))}
-                </select>
-
-                {/* Resource Select */}
-                <select
-                    aria-label="Filter by resource"
-                    value={resource}
-                    onChange={(e) => onResourceChange(e.target.value)}
-                    className="h-10 rounded-xl border border-slate-800 bg-[#070913] px-3 text-sm text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                >
-                    <option value="">All Resources</option>
-                    {RESOURCE_FILTER_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                            {opt}
-                        </option>
-                    ))}
-                </select>
-
-                {/* Admin ID Filter */}
-                <div className="relative max-w-xs w-full sm:w-64">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-500" />
-                    <Input
-                        placeholder="Filter by Admin ID..."
-                        value={adminIdDraft}
-                        onChange={(e) => setAdminIdDraft(e.target.value)}
-                        className="pl-9 h-10 rounded-xl bg-[#070913] border-slate-800 text-slate-100 placeholder:text-slate-500 text-sm focus-visible:ring-blue-500"
-                    />
-                </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-                <div className="flex items-center gap-2 text-sm text-slate-400 font-medium">
-                    <span>Show</span>
-                    <select
-                        aria-label="Logs per page"
-                        value={limit}
-                        onChange={(e) => onLimitChange(Number(e.target.value))}
-                        className="h-10 rounded-xl border border-slate-800 bg-[#070913] px-3 text-sm text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                    >
-                        <option value={10}>10</option>
-                        <option value={20}>20</option>
-                        <option value={50}>50</option>
-                    </select>
-                </div>
-
-                {hasActiveFilters && (
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={onReset}
-                        className="text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl cursor-pointer"
-                    >
-                        <RotateCcw className="size-3.5 mr-1.5" />
-                        Reset
-                    </Button>
-                )}
-            </div>
+                    <UserRound className="size-4" />
+                    One admin only
+                    <span aria-hidden="true">×</span>
+                    <span className="sr-only">Remove admin filter</span>
+                </button>
+            )}
         </div>
-    );
-};
+
+        <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 text-sm text-slate-400 font-medium">
+                <span>Show</span>
+                <select
+                    aria-label="Logs per page"
+                    value={limit}
+                    onChange={(e) => onLimitChange(Number(e.target.value))}
+                    className={SELECT_CLASS_NAME}
+                >
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                </select>
+            </div>
+
+            {hasActiveFilters && (
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onReset}
+                    className="text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl cursor-pointer"
+                >
+                    <RotateCcw className="size-3.5 mr-1.5" />
+                    Reset
+                </Button>
+            )}
+        </div>
+    </div>
+);
 
 export default ActivityLogFilters;

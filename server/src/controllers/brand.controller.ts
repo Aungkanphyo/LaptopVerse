@@ -38,6 +38,9 @@ export const createBrand = asyncHandler(async (req: Request, res: Response, next
         user: req.userId
     });
 
+    res.locals.auditResourceId = brand._id.toString();
+    res.locals.auditTargetName = brand.name;
+
     res.status(201).json({
         success: true,
         message: 'Brand created successfully',
@@ -93,6 +96,8 @@ export const updateBrand = asyncHandler(async (req: Request, res: Response, next
 
     await brand.save(); // The pre('save') hook will automatically fix the slug
 
+    res.locals.auditTargetName = brand.name;
+
     res.status(200).json({ success: true, message: 'Brand updated successfully', brand });
 });
 
@@ -107,6 +112,12 @@ export const toggleBrandStatus = asyncHandler(async (req: Request, res: Response
 
     brand.isActive = !brand.isActive; // Toggle status (true <-> false)
     await brand.save();
+
+    res.locals.auditTargetName = brand.name;
+    res.locals.auditDetails = {
+        previousStatus: brand.isActive ? 'inactive' : 'active',
+        currentStatus: brand.isActive ? 'active' : 'inactive',
+    };
 
     res.status(200).json({
         success: true,

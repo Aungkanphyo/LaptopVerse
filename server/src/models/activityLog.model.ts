@@ -1,10 +1,11 @@
-import mongoose, { Model, Schema } from "mongoose";
+import mongoose, { Document, Model, Schema } from "mongoose";
 
 export interface IActivityLog extends Document {
     admin: mongoose.Types.ObjectId; // Admin user who performed the action
-    action: string; // e.g., "CREATE_PRODUCT", "BAN_USER"
+    action: string; // e.g., "CATEGORY_CREATED", "BAN_USER"
     resource: string; // e.g., "Product", "User"
     resourceId?: string; // specific product or user ID
+    targetName?: string; // human-readable name of the affected item, e.g. "Gaming Laptops"
     details?: any;
     ipAddress?: string;
     userAgent: string;
@@ -17,6 +18,7 @@ const ActivityLogSchema = new Schema<IActivityLog>(
         action: { type: String, required: true },
         resource: { type: String, required: true },
         resourceId: { type: String },
+        targetName: { type: String, trim: true },
         details: { type: Schema.Types.Mixed },
         ipAddress: { type: String },
         userAgent: { type: String }

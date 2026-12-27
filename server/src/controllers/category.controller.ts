@@ -15,6 +15,9 @@ export const createCategory = asyncHandler(async (req: Request, res: Response, n
 
     const category = await categoryService.createCategory(req.body, req.userId.toString());
 
+    res.locals.auditResourceId = category._id.toString();
+    res.locals.auditTargetName = category.name;
+
     res.status(201).json({
         success: true,
         message: 'Category created successfully',
@@ -62,6 +65,8 @@ export const getAllCategoriesAdmin = asyncHandler(async (req: Request, res: Resp
 export const updateCategory = asyncHandler(async (req: Request, res: Response) => {
     const category = await categoryService.updateCategory(req.params.id, req.body);
 
+    res.locals.auditTargetName = category.name;
+
     res.status(200).json({
         success: true,
         message: 'Category updated successfully',
@@ -76,6 +81,12 @@ export const updateCategory = asyncHandler(async (req: Request, res: Response) =
  */
 export const toggleCategoryStatus = asyncHandler(async (req: Request, res: Response) => {
     const category = await categoryService.toggleCategoryStatus(req.params.id);
+
+    res.locals.auditTargetName = category.name;
+    res.locals.auditDetails = {
+        previousStatus: category.isActive ? 'inactive' : 'active',
+        currentStatus: category.isActive ? 'active' : 'inactive',
+    };
 
     res.status(200).json({
         success: true,

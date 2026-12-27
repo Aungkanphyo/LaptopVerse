@@ -162,6 +162,7 @@ export interface IActivityLogItem {
     action: string;
     resource: string;
     resourceId?: string;
+    targetName?: string;
     details?: Record<string, unknown> | null;
     ipAddress?: string;
     userAgent?: string;

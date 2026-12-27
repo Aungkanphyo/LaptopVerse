@@ -214,6 +214,7 @@ export const updateUserRole = async (
             action: "UPDATE_USER_ROLE",
             resource: "User",
             resourceId: targetUserId,
+            targetName: user.fullName,
             details: {
                 from: oldRole,
                 to: newRole,
@@ -264,6 +265,7 @@ export const updateUserStatus = async (
             action: logAction,
             resource: "User",
             resourceId: targetUserId,
+            targetName: user.fullName,
             details: {
                 previousStatus: oldStatus,
                 currentStatus: newStatus,

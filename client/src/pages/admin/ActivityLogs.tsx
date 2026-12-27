@@ -91,7 +91,7 @@ const ActivityLogs = () => {
                 <div>
                     <h1 className="text-3xl font-black tracking-tight text-white">Activity Logs</h1>
                     <p className="text-slate-400 mt-1 text-sm">
-                        Audit trail of administrative actions, security changes, and report exports.
+                        A record of who changed what in your store: catalog updates, settings, user accounts, and report exports.
                     </p>
                 </div>
 
@@ -131,7 +131,7 @@ const ActivityLogs = () => {
                             Failed to load activity logs
                         </p>
                         <p className="text-sm text-slate-400">
-                            Check your filters (e.g. valid Admin ID format) or try again.
+                            Something went wrong while loading the activity. Please try again.
                         </p>
                         <div className="flex items-center gap-2 mt-2">
                             {hasActiveFilters && (
@@ -159,13 +159,10 @@ const ActivityLogs = () => {
                             <table className="w-full text-left">
                                 <thead className="bg-[#070913]/60 text-[11px] uppercase tracking-wider text-slate-400 font-bold border-b border-slate-800/80">
                                     <tr>
-                                        <th className="px-6 py-4">Timestamp</th>
-                                        <th className="px-6 py-4">Admin</th>
-                                        <th className="px-6 py-4">Action</th>
-                                        <th className="px-6 py-4">Resource</th>
-                                        <th className="px-6 py-4">Summary</th>
-                                        <th className="px-6 py-4">IP Address</th>
-                                        <th className="px-6 py-4 text-right">Inspect</th>
+                                        <th className="px-6 py-4">When</th>
+                                        <th className="px-6 py-4">What happened</th>
+                                        <th className="px-6 py-4">Type</th>
+                                        <th className="px-6 py-4 text-right">More</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-800/60">
@@ -182,7 +179,7 @@ const ActivityLogs = () => {
                                         ))
                                     ) : (
                                         <tr>
-                                            <td colSpan={7} className="px-6 py-20 text-center">
+                                            <td colSpan={4} className="px-6 py-20 text-center">
                                                 <div className="flex flex-col items-center gap-3">
                                                     <div className="size-16 rounded-2xl bg-slate-800/50 border border-slate-800 flex items-center justify-center">
                                                         <History className="size-8 text-slate-600" />
