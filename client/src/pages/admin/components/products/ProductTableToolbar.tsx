@@ -1,28 +1,32 @@
 import { useState, useEffect } from 'react';
 import { Input } from '@/components/ui/input';
-import { Search, X } from 'lucide-react';
-import type { ProductType } from '@/types/product.types';
-import type { ProductStats } from './ProductStatsGrid';
+import { AlertTriangle, CheckCircle2, Search, X } from 'lucide-react';
+import type { IProductStats, ProductType, StockStatus } from '@/types/product.types';
 
 export type TypeTab = 'all' | ProductType;
+export type StockFilter = 'all' | StockStatus;
 
 interface ProductTableToolbarProps {
     keyword: string;
     productType: TypeTab;
+    stockStatus: StockFilter;
     limit: number;
-    stats?: ProductStats;
+    stats?: IProductStats;
     onSearchChange: (value: string) => void;
     onTypeChange: (nextType: TypeTab) => void;
+    onStockStatusChange: (nextStatus: StockFilter) => void;
     onLimitChange: (newLimit: number) => void;
 }
 
 const ProductTableToolbar = ({
     keyword,
     productType,
+    stockStatus,
     limit,
     stats,
     onSearchChange,
     onTypeChange,
+    onStockStatusChange,
     onLimitChange,
 }: ProductTableToolbarProps) => {
     const [searchValue, setSearchValue] = useState(keyword);
@@ -44,15 +48,17 @@ const ProductTableToolbar = ({
         return () => clearTimeout(timer);
     }, [searchValue, keyword, onSearchChange]);
 
+    const showGlobalTabCounts = stockStatus === 'all';
+
     const typeTabs: { id: TypeTab; label: string; count: number }[] = [
-        { id: 'all', label: 'All', count: stats?.totalProducts || 0 },
-        { id: 'laptop', label: 'Laptops', count: stats?.laptopCount || 0 },
-        { id: 'accessory', label: 'Accessories', count: stats?.accessoryCount || 0 },
+        { id: 'all', label: 'All', count: stats?.totalProducts ?? 0 },
+        { id: 'laptop', label: 'Laptops', count: stats?.laptopCount ?? 0 },
+        { id: 'accessory', label: 'Accessories', count: stats?.accessoryCount ?? 0 },
     ];
 
     return (
         <div className="p-6 border-b border-slate-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 flex-1">
                 {/* Debounced Search Input */}
                 <div className="relative max-w-sm w-full">
                     <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-slate-500" />
@@ -88,18 +94,59 @@ const ProductTableToolbar = ({
                             }`}
                         >
                             <span>{tab.label}</span>
-                            <span
-                                className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-                                    productType === tab.id
-                                        ? 'bg-white/20 text-white'
-                                        : 'bg-slate-800 text-slate-400'
-                                }`}
-                            >
-                                {tab.count}
-                            </span>
+                            {showGlobalTabCounts && (
+                                <span
+                                    className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                                        productType === tab.id
+                                            ? 'bg-white/20 text-white'
+                                            : 'bg-slate-800 text-slate-400'
+                                    }`}
+                                >
+                                    {tab.count}
+                                </span>
+                            )}
                         </button>
                     ))}
                 </div>
+
+                {/* Active Stock Status Filter Chip */}
+                {stockStatus !== 'all' && (
+                    <div
+                        className={`inline-flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-full border text-xs font-semibold w-fit ${
+                            stockStatus === 'out_of_stock'
+                                ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                                : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                        }`}
+                    >
+                        {stockStatus === 'out_of_stock' ? (
+                            <AlertTriangle className="size-3.5 text-rose-400" />
+                        ) : (
+                            <CheckCircle2 className="size-3.5 text-emerald-400" />
+                        )}
+                        <span>
+                            {stockStatus === 'out_of_stock' ? 'Out of Stock' : 'In Stock'}
+                        </span>
+                        <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                                stockStatus === 'out_of_stock'
+                                    ? 'bg-rose-500/20 text-rose-200'
+                                    : 'bg-emerald-500/20 text-emerald-200'
+                            }`}
+                        >
+                            {stockStatus === 'out_of_stock'
+                                ? (stats?.outOfStock ?? 0)
+                                : (stats?.inStock ?? 0)}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => onStockStatusChange('all')}
+                            aria-label="Clear stock status filter"
+                            className="p-0.5 rounded-full hover:bg-white/10 transition-colors cursor-pointer"
+                        >
+                            <X className="size-3.5" />
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* Show Limit Select */}

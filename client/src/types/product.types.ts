@@ -1,5 +1,7 @@
 export type ProductType = 'laptop' | 'accessory';
 
+export type StockStatus = 'in_stock' | 'out_of_stock';
+
 export interface IProductSpec {
     label: string;
     value: string;
@@ -103,6 +105,7 @@ export interface ISingleProductResponse {
 export interface IProductQueryParams {
     keyword?: string;
     productType?: ProductType;
+    stockStatus?: StockStatus;
     category?: string;
     brand?: string;
     page?: number;

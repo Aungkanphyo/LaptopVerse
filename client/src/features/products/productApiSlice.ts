@@ -117,12 +117,15 @@ export const productApiSlice = apiSlice.injectEndpoints({
             providesTags: getProductListTags,
 
             async onCacheEntryAdded(
-                _arg,
+                arg,
                 { updateCachedData, cacheDataLoaded, cacheEntryRemoved, dispatch, getState }
             ) {
                 let unsubscribe: (() => void) | undefined;
 
                 const handleStockUpdate = (data: StockUpdateEvent) => {
+                    const activeStockStatus = arg?.stockStatus;
+                    let shouldInvalidateList = false;
+
                     updateCachedData((draft) => {
                         if (!draft?.products) return;
 
@@ -133,9 +136,30 @@ export const productApiSlice = apiSlice.injectEndpoints({
                             if (targetProduct) {
                                 targetProduct.stock = newStock;
                             }
+
+                            if (activeStockStatus) {
+                                const matchesFilter =
+                                    activeStockStatus === 'out_of_stock'
+                                        ? newStock <= 0
+                                        : newStock > 0;
+
+                                if ((targetProduct && !matchesFilter) || (!targetProduct && matchesFilter)) {
+                                    shouldInvalidateList = true;
+                                }
+                            }
                         });
                     });
-                    dispatch(productApiSlice.util.invalidateTags([{ type: 'Product', id: 'STATS' }]));
+
+                    dispatch(
+                        productApiSlice.util.invalidateTags(
+                            shouldInvalidateList
+                                ? [
+                                    { type: 'Product', id: 'STATS' },
+                                    { type: 'Product', id: 'LIST' },
+                                ]
+                                : [{ type: 'Product', id: 'STATS' }]
+                        )
+                    );
                 };
 
                 try {
