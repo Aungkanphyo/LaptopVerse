@@ -6,6 +6,7 @@ import {
     Headset,
     Loader2,
     Search,
+    Trash2,
     User,
     UserX,
 } from 'lucide-react';
@@ -23,7 +24,9 @@ interface ConversationSidebarProps {
     hasSelectedConversation: boolean;
     onlineActorIds: Set<string>;
     isLoading: boolean;
+    deletingConvId?: string | null;
     onSelectConversation: (conv: IConversation) => void;
+    onDeleteConversation: (conv: IConversation) => void;
 }
 
 export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
@@ -37,7 +40,9 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
     hasSelectedConversation,
     onlineActorIds,
     isLoading,
+    deletingConvId,
     onSelectConversation,
+    onDeleteConversation,
 }) => {
     const archivedPreviewText = useMemo(() => {
         const names = archivedConversations.slice(0, 3).map(getConversationDisplayName);
@@ -166,7 +171,7 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
                             <div
                                 key={c._id}
                                 onClick={() => onSelectConversation(c)}
-                                className={`p-4 cursor-pointer hover:bg-slate-800/40 transition ${isSelected ? 'bg-slate-800/80 border-l-4 border-blue-500' : ''
+                                className={`group p-4 cursor-pointer hover:bg-slate-800/40 transition ${isSelected ? 'bg-slate-800/80 border-l-4 border-blue-500' : ''
                                     }`}
                             >
                                 <div className="flex justify-between items-start gap-2 mb-1">
@@ -185,9 +190,24 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
                                         <span className="truncate">{displayName}</span>
                                     </span>
 
-                                    <span className="text-[10px] text-slate-500 shrink-0">
-                                        {formatSidebarTimestamp(c.lastMessageAt || c.updatedAt)}
-                                    </span>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <span className="text-[10px] text-slate-500">
+                                            {formatSidebarTimestamp(c.lastMessageAt || c.updatedAt)}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            disabled={deletingConvId === c._id}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                onDeleteConversation(c);
+                                            }}
+                                            aria-label={`Delete conversation with ${displayName}`}
+                                            title="Delete conversation"
+                                            className="p-1 -mr-1 rounded-md text-slate-500 opacity-70 group-hover:opacity-100 hover:text-rose-400 hover:bg-rose-500/10 transition disabled:opacity-40 cursor-pointer"
+                                        >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <div className="flex items-center justify-between gap-2 mt-1.5">

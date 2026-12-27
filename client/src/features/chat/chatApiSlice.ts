@@ -27,6 +27,12 @@ interface UploadImageResponse {
     imageUrl: string;
 }
 
+interface DeleteConversationResponse {
+    success: boolean;
+    message: string;
+    conversationId: string;
+}
+
 const buildGuestHeaders = (guestToken?: string): Record<string, string> | undefined => {
     const resolved = guestToken ?? getStoredGuestToken();
     return resolved ? { 'x-guest-token': resolved } : undefined;
@@ -140,6 +146,21 @@ export const chatApiSlice = apiSlice.injectEndpoints({
             ],
         }),
 
+        deleteConversation: builder.mutation<
+            DeleteConversationResponse,
+            { conversationId: string }
+        >({
+            query: ({ conversationId }) => ({
+                url: `/chat/conversation/${conversationId}`,
+                method: 'DELETE',
+            }),
+            invalidatesTags: (_result, _error, { conversationId }) => [
+                { type: 'Chat' as const, id: conversationId },
+                { type: 'Chat' as const, id: `MESSAGES:${conversationId}` },
+                { type: 'Chat' as const, id: 'LIST' },
+            ],
+        }),
+
         uploadChatImage: builder.mutation<UploadImageResponse, FormData>({
             query: (formData) => {
                 const headers = buildGuestHeaders();
@@ -160,5 +181,6 @@ export const {
     useMarkConversationAsReadMutation,
     useGetAllConversationsQuery,
     useUpdateConversationStatusMutation,
+    useDeleteConversationMutation,
     useUploadChatImageMutation,
 } = chatApiSlice;

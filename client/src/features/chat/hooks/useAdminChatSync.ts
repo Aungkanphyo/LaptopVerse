@@ -26,11 +26,13 @@ export const useAdminChatSync = () => {
         socket.on('conversation_updated', handleSync);
         socket.on('conversation_read', handleSync);
         socket.on('conversation_status_updated', handleSync);
+        socket.on('conversation_deleted', handleSync);
 
         return () => {
             socket.off('conversation_updated', handleSync);
             socket.off('conversation_read', handleSync);
             socket.off('conversation_status_updated', handleSync);
+            socket.off('conversation_deleted', handleSync);
         };
     }, [isAdmin, accessToken, refetch]);
 

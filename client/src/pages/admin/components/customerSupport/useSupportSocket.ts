@@ -8,12 +8,14 @@ interface UseSupportSocketParams {
     selectedConvId: string | null;
     onRefetchConversations: () => void;
     onMarkAsRead: (conversationId: string) => void;
+    onConversationDeleted?: (conversationId: string) => void;
 }
 
 export const useSupportSocket = ({
     selectedConvId,
     onRefetchConversations,
     onMarkAsRead,
+    onConversationDeleted,
 }: UseSupportSocketParams) => {
     const dispatch = useAppDispatch();
     const { isAuthenticated, accessToken } = useAppSelector((state) => state.auth);
@@ -52,6 +54,18 @@ export const useSupportSocket = ({
             onRefetchConversations();
         };
 
+        const handleConversationDeleted = (data: { conversationId: string }) => {
+            const deletedId = String(data.conversationId);
+            setTypingConvIds((prev) => {
+                if (!prev.has(deletedId)) return prev;
+                const next = new Set(prev);
+                next.delete(deletedId);
+                return next;
+            });
+            onConversationDeleted?.(deletedId);
+            onRefetchConversations();
+        };
+
         const requestOnlineList = () => {
             socket.emit('get_online_users');
         };
@@ -60,6 +74,7 @@ export const useSupportSocket = ({
         socket.on('user_status_changed', handleStatusChanged);
         socket.on('conversation_updated', handleSyncList);
         socket.on('conversation_status_updated', handleSyncList);
+        socket.on('conversation_deleted', handleConversationDeleted);
         socket.on('connect', requestOnlineList);
 
         if (socket.connected) {
@@ -71,9 +86,10 @@ export const useSupportSocket = ({
             socket.off('user_status_changed', handleStatusChanged);
             socket.off('conversation_updated', handleSyncList);
             socket.off('conversation_status_updated', handleSyncList);
+            socket.off('conversation_deleted', handleConversationDeleted);
             socket.off('connect', requestOnlineList);
         };
-    }, [isAuthenticated, accessToken, onRefetchConversations]);
+    }, [isAuthenticated, accessToken, onRefetchConversations, onConversationDeleted]);
 
     // Active Conversation Room: Receive / Edit / Delete / Typing
     useEffect(() => {
