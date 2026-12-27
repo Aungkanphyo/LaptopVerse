@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { createLog } from '../services/logger.service';
+import { AUDIT_ACTIONS, buildAuditKey } from '../config/auditActions.config';
 
 const SENSITIVE_FIELDS = new Set([
     'password',
@@ -56,36 +57,68 @@ const maskSensitiveData = (data: unknown, seen = new WeakSet<object>()): unknown
     return result;
 };
 
+const MAX_TARGET_NAME_LENGTH = 120;
+
+/**
+ * Extracts a human-readable name for the affected item (e.g. a category name or
+ * guide title) from the request body, so the log can say *what* was changed.
+ */
+const extractTargetName = (body: unknown): string | undefined => {
+    if (!body || typeof body !== 'object') return undefined;
+
+    const { name, title } = body as Record<string, unknown>;
+    const candidate = [name, title].find(
+        (value): value is string => typeof value === 'string' && value.trim().length > 0
+    );
+
+    return candidate?.trim().slice(0, MAX_TARGET_NAME_LENGTH);
+};
+
+/**
+ * Records admin activity for the routes declared in `AUDIT_ACTIONS`.
+ * Only successful (2xx) requests are logged; failures never reach the audit trail.
+ */
 export const auditLogger = (req: Request, res: Response, next: NextFunction) => {
-    // Log sensitive GET exports alongside all mutating admin requests
-    const isSensitiveGet = req.method === 'GET' && req.originalUrl.includes('export');
-
-    if (req.method === 'GET' && !isSensitiveGet) return next();
-
     res.on('finish', async () => {
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-            try {
-                const detailsPayload =
-                    req.method === 'GET'
-                        ? maskSensitiveData(req.query)
-                        : maskSensitiveData(req.body);
+        if (res.statusCode < 200 || res.statusCode >= 300 || !req.route) return;
 
-                await createLog({
-                    admin: req.userId as string,
-                    action: `${req.method}_${req.baseUrl.split('/').pop()?.toUpperCase()}`,
-                    resource: req.baseUrl.split('/').slice(-1)[0] || 'unknown',
-                    resourceId: req.params.id,
-                    ipAddress: req.ip || req.socket.remoteAddress || '',
-                    userAgent: req.headers['user-agent'] || '',
-                    details: {
-                        path: req.originalUrl,
-                        body: detailsPayload,
-                        method: req.method,
-                    },
-                });
-            } catch (error) {
-                console.error('Audit Log Error:', error);
-            }
+        // `req.route` is only populated once the final route handler has matched.
+        const definition = AUDIT_ACTIONS[buildAuditKey(req.method, req.route.path)];
+        if (!definition) return;
+
+        try {
+            const payload = req.method === 'GET' ? req.query : req.body;
+            const localTargetName =
+                typeof res.locals.auditTargetName === 'string' && res.locals.auditTargetName.trim()
+                    ? res.locals.auditTargetName.trim().slice(0, MAX_TARGET_NAME_LENGTH)
+                    : undefined;
+            const localResourceId =
+                typeof res.locals.auditResourceId === 'string' && res.locals.auditResourceId.trim()
+                    ? res.locals.auditResourceId.trim()
+                    : undefined;
+
+            const localDetails =
+                res.locals.auditDetails && typeof res.locals.auditDetails === 'object'
+                    ? (res.locals.auditDetails as Record<string, unknown>)
+                    : undefined;
+
+            await createLog({
+                admin: req.userId as string,
+                action: definition.action,
+                resource: definition.resource,
+                resourceId: req.params.id || localResourceId,
+                targetName: localTargetName || extractTargetName(req.body),
+                ipAddress: req.ip || req.socket.remoteAddress || '',
+                userAgent: req.headers['user-agent'] || '',
+                details: {
+                    path: req.originalUrl,
+                    method: req.method,
+                    body: maskSensitiveData(payload),
+                    ...(localDetails ? (maskSensitiveData(localDetails) as Record<string, unknown>) : {}),
+                },
+            });
+        } catch (error) {
+            console.error('Audit Log Error:', error);
         }
     });
 

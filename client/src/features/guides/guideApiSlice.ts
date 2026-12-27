@@ -56,25 +56,25 @@ export const guideApiSlice = apiSlice.injectEndpoints({
           queryParams.append("limit", params.limit.toString());
         }
         const queryString = queryParams.toString();
-        return queryString ? `/guides/admin/all?${queryString}` : "/guides/admin/all";
+        return queryString ? `/admin/guides?${queryString}` : "/admin/guides";
       },
       providesTags: ["Guide"],
     }),
     getGuideByIdAdmin: builder.query<{ success: boolean; guide: IGuide }, string>({
-      query: (id) => `/guides/admin/${id}`,
+      query: (id) => `/admin/guides/${id}`,
       providesTags: ["Guide"],
     }),
     createGuide: builder.mutation<{ success: boolean; message: string }, FormData>({
-      query: (formData) => ({ url: "/guides/admin", method: "POST", body: formData }),
-      invalidatesTags: ["Guide"],
+      query: (formData) => ({ url: "/admin/guides", method: "POST", body: formData }),
+      invalidatesTags: ["Guide", "ActivityLog"],
     }),
     updateGuide: builder.mutation<{ success: boolean; message: string }, { id: string; formData: FormData }>({
-      query: ({ id, formData }) => ({ url: `/guides/admin/${id}`, method: "PUT", body: formData }),
-      invalidatesTags: ["Guide"],
+      query: ({ id, formData }) => ({ url: `/admin/guides/${id}`, method: "PUT", body: formData }),
+      invalidatesTags: ["Guide", "ActivityLog"],
     }),
     deleteGuide: builder.mutation<{ success: boolean; message: string }, string>({
-      query: (id) => ({ url: `/guides/admin/${id}`, method: "DELETE" }),
-      invalidatesTags: ["Guide"],
+      query: (id) => ({ url: `/admin/guides/${id}`, method: "DELETE" }),
+      invalidatesTags: ["Guide", "ActivityLog"],
     }),
   }),
 });

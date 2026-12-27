@@ -2,12 +2,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Eye } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, formatDistanceToNow } from 'date-fns';
 import type { IActivityLogItem } from '@/types/admin.types';
 import {
+    describeLog,
     getActionBadgeClass,
+    getActionLabel,
     getLogAdminInfo,
-    summarizeLogDetails,
 } from './activityLogMeta';
 
 interface ActivityLogTableRowProps {
@@ -22,73 +23,51 @@ export const ActivityLogTableRow = ({
     onFilterAdmin,
 }: ActivityLogTableRowProps) => {
     const adminInfo = getLogAdminInfo(log.admin);
-    const summary = summarizeLogDetails(log.details);
+    const { phrase, target, change } = describeLog(log);
+    const createdAt = new Date(log.createdAt);
 
     return (
         <tr className="hover:bg-slate-800/30 transition-colors">
-            {/* Timestamp */}
+            {/* When */}
             <td className="px-6 py-4 whitespace-nowrap">
-                <p className="text-xs font-semibold text-slate-200">
-                    {format(new Date(log.createdAt), 'MMM dd, yyyy')}
+                <p
+                    className="text-sm font-semibold text-slate-200"
+                    title={format(createdAt, 'PPpp')}
+                >
+                    {formatDistanceToNow(createdAt, { addSuffix: true })}
                 </p>
-                <p className="text-[11px] text-slate-500">
-                    {format(new Date(log.createdAt), 'HH:mm:ss')}
-                </p>
+                <p className="text-[11px] text-slate-500">{format(createdAt, 'MMM dd, yyyy')}</p>
             </td>
 
-            {/* Admin */}
+            {/* What happened */}
             <td className="px-6 py-4">
-                <div className="min-w-[160px]">
+                <p className="text-sm text-slate-300 leading-relaxed">
                     {adminInfo.id ? (
                         <button
                             type="button"
                             onClick={() => onFilterAdmin(adminInfo.id)}
-                            title="Filter logs by this admin"
-                            className="text-sm font-bold text-white hover:text-blue-400 transition-colors text-left cursor-pointer"
+                            title="Show only this admin's activity"
+                            className="font-bold text-white hover:text-blue-400 transition-colors cursor-pointer"
                         >
                             {adminInfo.name}
                         </button>
                     ) : (
-                        <p className="text-sm font-bold text-white">{adminInfo.name}</p>
-                    )}
-                    {adminInfo.email && (
-                        <p className="text-xs text-slate-400 truncate max-w-[200px]">
-                            {adminInfo.email}
-                        </p>
-                    )}
-                </div>
+                        <span className="font-bold text-white">{adminInfo.name}</span>
+                    )}{' '}
+                    {phrase}
+                    {target && <span className="font-semibold text-white"> “{target}”</span>}
+                </p>
+                {change && <p className="text-xs text-slate-500 mt-0.5">{change}</p>}
             </td>
 
-            {/* Action */}
+            {/* Type */}
             <td className="px-6 py-4 whitespace-nowrap">
-                <Badge className={`${getActionBadgeClass(log.action)} border font-mono text-[11px]`}>
-                    {log.action}
+                <Badge className={`${getActionBadgeClass(log.action)} border text-[11px]`}>
+                    {getActionLabel(log.action)}
                 </Badge>
             </td>
 
-            {/* Resource */}
-            <td className="px-6 py-4 whitespace-nowrap">
-                <p className="text-xs font-semibold text-slate-200 capitalize">{log.resource}</p>
-                {log.resourceId && (
-                    <p className="text-[11px] font-mono text-slate-500 truncate max-w-[140px]">
-                        {log.resourceId}
-                    </p>
-                )}
-            </td>
-
-            {/* Summary */}
-            <td className="px-6 py-4">
-                <p className="text-xs text-slate-300 truncate max-w-[220px]" title={summary}>
-                    {summary}
-                </p>
-            </td>
-
-            {/* IP Address */}
-            <td className="px-6 py-4 font-mono text-xs text-slate-400 whitespace-nowrap">
-                {log.ipAddress || '—'}
-            </td>
-
-            {/* Action */}
+            {/* Details */}
             <td className="px-6 py-4 text-right whitespace-nowrap">
                 <Button
                     type="button"
@@ -111,27 +90,15 @@ export const ActivityLogTableSkeleton = ({ rows = 8 }: { rows?: number }) => (
             <tr key={i}>
                 <td className="px-6 py-4">
                     <div className="space-y-1.5">
-                        <Skeleton className="h-3.5 w-20 bg-slate-800" />
-                        <Skeleton className="h-3 w-14 bg-slate-800/70" />
+                        <Skeleton className="h-4 w-24 bg-slate-800" />
+                        <Skeleton className="h-3 w-16 bg-slate-800/70" />
                     </div>
                 </td>
                 <td className="px-6 py-4">
-                    <div className="space-y-1.5">
-                        <Skeleton className="h-4 w-28 bg-slate-800" />
-                        <Skeleton className="h-3 w-36 bg-slate-800/70" />
-                    </div>
+                    <Skeleton className="h-4 w-64 bg-slate-800" />
                 </td>
                 <td className="px-6 py-4">
                     <Skeleton className="h-6 w-28 rounded-full bg-slate-800" />
-                </td>
-                <td className="px-6 py-4">
-                    <Skeleton className="h-4 w-16 bg-slate-800" />
-                </td>
-                <td className="px-6 py-4">
-                    <Skeleton className="h-3.5 w-36 bg-slate-800" />
-                </td>
-                <td className="px-6 py-4">
-                    <Skeleton className="h-3.5 w-20 bg-slate-800" />
                 </td>
                 <td className="px-6 py-4 text-right">
                     <Skeleton className="h-8 w-20 rounded-xl bg-slate-800 inline-block" />

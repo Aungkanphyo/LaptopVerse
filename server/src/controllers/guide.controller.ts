@@ -96,6 +96,9 @@ export const createGuide = asyncHandler(async (req: Request, res: Response, next
         user: req.userId,
     });
 
+    res.locals.auditResourceId = guide._id.toString();
+    res.locals.auditTargetName = guide.title;
+
     res.status(201).json({ success: true, message: 'Guide created successfully', guide });
 });
 
@@ -142,6 +145,8 @@ export const updateGuide = asyncHandler(async (req: Request, res: Response, next
         });
     }
 
+    res.locals.auditTargetName = updatedGuide.title;
+
     res.status(200).json({
         success: true,
         message: 'Guide updated successfully',
@@ -160,5 +165,7 @@ export const deleteGuide = asyncHandler(async (req: Request, res: Response, next
     if (guide.image?.public_id) {
         await deleteFromCloudinary(guide.image.public_id);
     }
+    res.locals.auditTargetName = guide.title;
+
     res.status(200).json({ success: true, message: 'Guide deleted successfully' });
 });
