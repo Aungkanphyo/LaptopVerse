@@ -1,5 +1,12 @@
 import { apiSlice } from "@/app/services/apiSlice";
-import type { IGetInquiriesParams, IInquiryResponse, ISubmitInquiryRequest, IUpdateInquiryRequest } from "@/types/inquiry.types";
+import type {
+    IGetInquiriesParams,
+    IInquiryResponse,
+    IReplyInquiryRequest,
+    ISingleInquiryResponse,
+    ISubmitInquiryRequest,
+    IUpdateInquiryNotesRequest,
+} from "@/types/inquiry.types";
 
 export interface IContactSettings {
     email: string;
@@ -35,15 +42,22 @@ export const contactApiSlice = apiSlice.injectEndpoints({
             }),
             providesTags: ["Inquiries"],
         }),
-        updateInquiryStatusAdmin: builder.mutation<{ success: boolean; message: string }, IUpdateInquiryRequest>({
-            query: ({ id, ...body }) => ({
-                url: `/inquiries/${id}`,
+        markInquiryAsReadAdmin: builder.mutation<ISingleInquiryResponse, string>({
+            query: (id) => ({
+                url: `/inquiries/${id}/read`,
                 method: "PATCH",
-                body,
             }),
             invalidatesTags: ["Inquiries"],
         }),
-        replyInquiryAdmin: builder.mutation<{ success: boolean; message: string }, { id: string; replyMessage: string }>({
+        updateInquiryNotesAdmin: builder.mutation<ISingleInquiryResponse, IUpdateInquiryNotesRequest>({
+            query: ({ id, adminNotes }) => ({
+                url: `/inquiries/${id}/notes`,
+                method: "PATCH",
+                body: { adminNotes },
+            }),
+            invalidatesTags: ["Inquiries"],
+        }),
+        replyInquiryAdmin: builder.mutation<ISingleInquiryResponse, IReplyInquiryRequest>({
             query: ({ id, replyMessage }) => ({
                 url: `/inquiries/${id}/reply`,
                 method: "POST",
@@ -66,7 +80,8 @@ export const {
     useUpdateContactSettingsAdminMutation,
     useSubmitInquiryMutation,
     useGetInquiriesAdminQuery,
-    useUpdateInquiryStatusAdminMutation,
+    useMarkInquiryAsReadAdminMutation,
+    useUpdateInquiryNotesAdminMutation,
     useReplyInquiryAdminMutation,
     useDeleteInquiryAdminMutation,
 } = contactApiSlice;

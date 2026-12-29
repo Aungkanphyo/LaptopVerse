@@ -28,16 +28,26 @@ export interface IInquiryResponse {
   pagination: IInquiryPagination;
 }
 
+export interface ISingleInquiryResponse {
+  success: boolean;
+  message?: string;
+  data: IInquiry;
+}
+
 export interface ISubmitInquiryRequest {
   name: string;
   email: string;
   message: string;
 }
 
-export interface IUpdateInquiryRequest {
+export interface IUpdateInquiryNotesRequest {
   id: string;
-  status?: InquiryStatus;
-  adminNotes?: string;
+  adminNotes: string;
+}
+
+export interface IReplyInquiryRequest {
+  id: string;
+  replyMessage: string;
 }
 
 export interface IGetInquiriesParams {

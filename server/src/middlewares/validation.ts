@@ -366,6 +366,26 @@ export const createInquirySchema = z.object({
         .max(2000, 'Message cannot exceed 2000 characters'),
 });
 
+// Admin Inquiry Management Schemas (strictly forbid manual status overrides)
+export const updateInquiryNotesSchema = z
+    .object({
+        adminNotes: z
+            .string({ error: 'Admin notes must be a string' })
+            .trim()
+            .max(2000, 'Admin notes cannot exceed 2000 characters'),
+    })
+    .strict();
+
+export const replyInquirySchema = z
+    .object({
+        replyMessage: z
+            .string({ error: 'Reply message is required' })
+            .trim()
+            .min(1, 'Reply message cannot be empty')
+            .max(5000, 'Reply message cannot exceed 5000 characters'),
+    })
+    .strict();
+
 // Profile & Password Update Schemas
 export const updateProfileSchema = z.object({
     fullName: z
