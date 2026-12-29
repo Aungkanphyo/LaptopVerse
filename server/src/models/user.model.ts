@@ -45,6 +45,7 @@ export interface IUserDocument extends IUser, Document {
 }
 
 const MAX_ACTIVE_SESSIONS = 20;
+export const UNVERIFIED_USER_TTL_SECONDS = 24 * 60 * 60; // 24 hours
 
 const UserSchema = new Schema<IUserDocument>(
     {
@@ -150,6 +151,15 @@ const UserSchema = new Schema<IUserDocument>(
     },
     {
         timestamps: true,
+    }
+);
+
+// Automatically delete unverified accounts after 24 hours of inactivity
+UserSchema.index(
+    { updatedAt: 1 },
+    {
+        expireAfterSeconds: UNVERIFIED_USER_TTL_SECONDS,
+        partialFilterExpression: { isVerified: false },
     }
 );
 
