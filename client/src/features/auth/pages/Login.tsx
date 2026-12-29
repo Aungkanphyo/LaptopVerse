@@ -26,9 +26,9 @@ const Login = () => {
 
     // Local States
     const [apiError, setApiError] = useState<string | null>(null);
-    const [is2FARequired, setIs2FARequired] = useState<boolean>(false); // 2FA Form State
     const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
     const [twoFactorCode, setTwoFactorCode] = useState<string>('');
+    const is2FARequired = Boolean(twoFactorToken);
 
     const clearUrlError = () => {
         if (searchParams.has("error")) {
@@ -46,9 +46,9 @@ const Login = () => {
             const response = await login(data).unwrap();
 
             // backend requests 2FA, transition to the 2FA step with the signed challenge token
-            if (response.require2FA) {
-                setIs2FARequired(true);
+            if (response.require2FA && response.twoFactorToken) {
                 setTwoFactorToken(response.twoFactorToken);
+                setTwoFactorCode('');
                 return;
             }
 
@@ -77,11 +77,25 @@ const Login = () => {
         }
     };
 
+    const handleBackToLogin = () => {
+        setTwoFactorToken(null);
+        setTwoFactorCode('');
+        setApiError(null);
+    };
+
+    const handleTwoFactorCodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 6);
+        setTwoFactorCode(digitsOnly);
+        if (apiError) {
+            setApiError(null);
+        }
+    };
+
     // 2FA Verification Submit Handler
     const handle2FASubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!twoFactorToken || !twoFactorCode) {
-            setApiError('Please enter your 6-digit authentication code.');
+        if (!twoFactorToken || !/^\d{6}$/.test(twoFactorCode)) {
+            setApiError('Please enter a valid 6-digit authentication code.');
             return;
         }
 
@@ -110,21 +124,27 @@ const Login = () => {
 
     return (
         <div className="min-h-screen flex flex-col items-center justify-center bg-[#070a13] text-slate-100 py-12 px-4 sm:px-6 lg:px-8">
-            {/* Top Tab Switcher */}
-            <div className="mb-6 p-1 bg-[#0d1324] border border-slate-800/80 rounded-full flex items-center gap-1 shadow-md">
-                <button
-                    type="button"
-                    className="px-6 py-2 text-xs font-semibold text-white bg-blue-600 rounded-full shadow-[0_0_12px_rgba(37,99,235,0.4)] transition-all"
+            {/* Top Tab Switcher — hidden during 2FA challenge to prevent accidental navigation */}
+            {!is2FARequired && (
+                <nav
+                    aria-label="Authentication mode"
+                    className="mb-6 p-1 bg-[#0d1324] border border-slate-800/80 rounded-full flex items-center gap-1 shadow-md"
                 >
-                    Sign In
-                </button>
-                <Link
-                    to="/register"
-                    className="px-6 py-2 text-xs font-medium text-slate-400 hover:text-white transition-colors rounded-full"
-                >
-                    Create Account
-                </Link>
-            </div>
+                    <button
+                        type="button"
+                        aria-current="page"
+                        className="px-6 py-2 text-xs font-semibold text-white bg-blue-600 rounded-full shadow-[0_0_12px_rgba(37,99,235,0.4)] transition-all"
+                    >
+                        Sign In
+                    </button>
+                    <Link
+                        to="/register"
+                        className="px-6 py-2 text-xs font-medium text-slate-400 hover:text-white transition-colors rounded-full"
+                    >
+                        Create Account
+                    </Link>
+                </nav>
+            )}
 
             <div className="max-w-md w-full space-y-6 bg-[#0b0f1d] p-8 rounded-2xl border border-slate-800/80 shadow-2xl backdrop-blur-sm">
                 <div className="text-center space-y-1.5">
@@ -149,9 +169,11 @@ const Login = () => {
                         <AuthInput
                             label="6-Digit Authenticator Code"
                             type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
                             maxLength={6}
                             value={twoFactorCode}
-                            onChange={(e) => setTwoFactorCode(e.target.value)}
+                            onChange={handleTwoFactorCodeChange}
                             placeholder="123456"
                             leftIcon={<KeyRound className="h-4 w-4 text-slate-400" />}
                             className="text-center tracking-widest font-bold text-base"
@@ -161,8 +183,8 @@ const Login = () => {
 
                         <button
                             type="submit"
-                            disabled={is2FALoading}
-                            className="w-full flex justify-center py-3 px-4 text-xs font-semibold rounded-xl text-white bg-blue-600 hover:bg-blue-500 shadow-[0_0_20px_rgba(37,99,235,0.35)] disabled:opacity-60 transition-all"
+                            disabled={is2FALoading || twoFactorCode.length !== 6}
+                            className="w-full flex justify-center py-3 px-4 text-xs font-semibold rounded-xl text-white bg-blue-600 hover:bg-blue-500 shadow-[0_0_20px_rgba(37,99,235,0.35)] disabled:opacity-60 disabled:cursor-not-allowed transition-all"
                         >
                             {is2FALoading ? "Verifying..." : "Verify Code & Sign In"}
                         </button>
@@ -170,12 +192,7 @@ const Login = () => {
                         <div className="text-center pt-1">
                             <button
                                 type="button"
-                                onClick={() => {
-                                    setIs2FARequired(false);
-                                    setTwoFactorToken(null);
-                                    setTwoFactorCode('');
-                                    setApiError(null);
-                                }}
+                                onClick={handleBackToLogin}
                                 className="text-xs text-blue-500 hover:underline"
                             >
                                 Back to Email/Password Login
