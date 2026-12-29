@@ -23,7 +23,7 @@ import {
 } from "../middlewares/rateLimiter.middleware";
 import { getClientUrl } from "../config/env.config";
 import * as userController from '../controllers/user.controller';
-import { protect } from "../middlewares/auth.middleware";
+import { authorize, protect } from "../middlewares/auth.middleware";
 import { upload } from "../middlewares/upload.middleware";
 import passport from "passport";
 
@@ -38,9 +38,9 @@ router.put(
     userController.updateProfile
 );
 
-// Avatar Upload & Delete
-router.put('/avatar/upload', protect, upload.single('avatar'), userController.updateAvatar);
-router.delete('/avatar', protect, userController.deleteAvatar);
+// Avatar Upload & Delete (Admin / Manager only)
+router.put('/avatar/upload', protect, authorize('admin', 'manager'), upload.single('avatar'), userController.updateAvatar);
+router.delete('/avatar', protect, authorize('admin', 'manager'), userController.deleteAvatar);
 router.put(
     '/password/update',
     protect,

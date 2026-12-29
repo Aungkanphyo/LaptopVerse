@@ -58,7 +58,7 @@ export const updateProfile = asyncHandler(async (req: Request, res: Response, ne
 /**
  * @desc    Upload or Replace Profile Avatar
  * @route   PUT /api/v1/auth/avatar/upload
- * @access  Private
+ * @access  Private (Admin/Manager)
  */
 export const updateAvatar = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     if (!req.file || !req.file.buffer) {
@@ -100,7 +100,7 @@ export const updateAvatar = asyncHandler(async (req: Request, res: Response, nex
 /**
  * @desc    Delete Profile Avatar completely
  * @route   DELETE /api/v1/auth/avatar
- * @access  Private
+ * @access  Private (Admin/Manager)
  */
 export const deleteAvatar = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const user = await User.findById(req.userId);
