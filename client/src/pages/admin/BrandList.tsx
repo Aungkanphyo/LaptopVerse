@@ -1,217 +1,313 @@
-import { useState, useMemo } from 'react';
-import { 
-    useGetBrandsQuery, 
-    useToggleBrandStatusMutation 
+import { useCallback, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+    useGetBrandsQuery,
+    useToggleBrandStatusMutation,
 } from '@/features/products/productApiSlice';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Edit, Plus, Search, Bookmark, CheckCircle2, XCircle, Power, Loader2 } from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import Pagination from '@/components/common/Pagination';
+import { AlertCircle, Bookmark, Plus, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { AddBrandModal } from '@/features/products/components/AddBrandModal';
 import { EditBrandModal } from '@/features/products/components/EditBrandModal';
 import type { IBrandItem } from '@/types/product.types';
+import { getApiErrorMessage } from '@/utils/errorHelpers';
+import BrandStatsGrid, { type BrandStatusFilter } from './components/brands/BrandStatsGrid';
+import BrandFiltersToolbar from './components/brands/BrandFiltersToolbar';
+import { BrandTableRow, BrandTableSkeleton } from './components/brands/BrandTableRow';
+
+const VALID_LIMITS = [10, 20, 50] as const;
+
+const parseStatus = (raw: string | null): BrandStatusFilter =>
+    raw === 'active' || raw === 'inactive' ? raw : 'all';
+
+const parseLimit = (raw: string | null): number => {
+    const parsed = Number(raw);
+    return VALID_LIMITS.includes(parsed as (typeof VALID_LIMITS)[number]) ? parsed : 10;
+};
 
 const BrandList = () => {
-    const [keyword, setKeyword] = useState('');
+    const [searchParams, setSearchParams] = useSearchParams();
     const [isAddOpen, setIsAddOpen] = useState(false);
     const [editingBrand, setEditingBrand] = useState<IBrandItem | null>(null);
     const [togglingId, setTogglingId] = useState<string | null>(null);
 
-    const { data, isLoading, isFetching } = useGetBrandsQuery();
+    const status = parseStatus(searchParams.get('status'));
+    const keyword = searchParams.get('keyword') || '';
+    const limit = parseLimit(searchParams.get('limit'));
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+
+    const { data, isLoading, isFetching, isError, refetch } = useGetBrandsQuery();
     const [toggleStatus] = useToggleBrandStatusMutation();
 
-    // Data Memoization
     const brands = useMemo(() => data?.brands || [], [data?.brands]);
 
-    // Search Filtering Optimization
+    const { activeCount, inactiveCount } = useMemo(() => {
+        let active = 0;
+        for (const brand of brands) {
+            if (brand.isActive) active += 1;
+        }
+        return { activeCount: active, inactiveCount: brands.length - active };
+    }, [brands]);
+
     const filteredBrands = useMemo(() => {
         const query = keyword.trim().toLowerCase();
-        if (!query) return brands;
-        return brands.filter((b) => 
-            b.name?.toLowerCase().includes(query)
-        );
-    }, [brands, keyword]);
+        return brands.filter((brand) => {
+            if (status === 'active' && !brand.isActive) return false;
+            if (status === 'inactive' && brand.isActive) return false;
+            if (!query) return true;
+            return (
+                brand.name?.toLowerCase().includes(query) ||
+                brand.description?.toLowerCase().includes(query)
+            );
+        });
+    }, [brands, keyword, status]);
 
-    // Stats Calculation Memoization
-    const stats = useMemo(() => [
-        { 
-            label: 'Total Brands', 
-            value: brands.length, 
-            icon: Bookmark, 
-            color: 'text-blue-400', 
-            bg: 'bg-blue-500/10' 
+    const updateParam = useCallback(
+        (key: string, value: string | null, resetPage = true, replace = false) => {
+            setSearchParams(
+                (prev) => {
+                    const next = new URLSearchParams(prev);
+                    if (value) {
+                        next.set(key, value);
+                    } else {
+                        next.delete(key);
+                    }
+                    if (resetPage) next.set('page', '1');
+                    return next;
+                },
+                { replace }
+            );
         },
-        { 
-            label: 'Active', 
-            value: brands.filter(b => b.isActive).length, 
-            icon: CheckCircle2, 
-            color: 'text-emerald-400', 
-            bg: 'bg-emerald-500/10' 
-        },
-        { 
-            label: 'Inactive', 
-            value: brands.filter(b => !b.isActive).length, 
-            icon: XCircle, 
-            color: 'text-rose-400', 
-            bg: 'bg-rose-500/10' 
-        },
-    ], [brands]);
+        [setSearchParams]
+    );
 
-    const handleToggle = async (id: string) => {
-        try {
-            setTogglingId(id);
-            const res = await toggleStatus(id).unwrap();
-            toast.success(`Brand ${res.brand.isActive ? 'activated' : 'deactivated'} successfully`);
-        } catch (error: unknown) {
-            const err = error as { data?: { message?: string } };
-            toast.error(err?.data?.message || 'Failed to update status');
-        } finally {
-            setTogglingId(null);
-        }
-    };
+    const handleKeywordChange = useCallback(
+        (value: string) => updateParam('keyword', value || null, true, true),
+        [updateParam]
+    );
+
+    const handleStatusChange = useCallback(
+        (nextStatus: BrandStatusFilter) =>
+            updateParam('status', nextStatus === 'all' ? null : nextStatus),
+        [updateParam]
+    );
+
+    const handleLimitChange = useCallback(
+        (nextLimit: number) => updateParam('limit', String(nextLimit)),
+        [updateParam]
+    );
+
+    const handlePageChange = useCallback(
+        (nextPage: number) => updateParam('page', String(nextPage), false),
+        [updateParam]
+    );
+
+    const handleResetFilters = useCallback(() => {
+        setSearchParams(new URLSearchParams({ limit: String(limit), page: '1' }));
+    }, [setSearchParams, limit]);
+
+    const handleToggle = useCallback(
+        async (id: string) => {
+            try {
+                setTogglingId(id);
+                const res = await toggleStatus(id).unwrap();
+                toast.success(
+                    `Brand ${res.brand.isActive ? 'activated' : 'deactivated'} successfully`
+                );
+            } catch (error: unknown) {
+                toast.error(getApiErrorMessage(error, 'Failed to update status'));
+            } finally {
+                setTogglingId(null);
+            }
+        },
+        [toggleStatus]
+    );
+
+    const hasActiveFilters = Boolean(keyword.trim()) || status !== 'all';
+    const total = filteredBrands.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const startItem = total > 0 ? (safePage - 1) * limit + 1 : 0;
+    const endItem = Math.min(safePage * limit, total);
+
+    const paginatedBrands = useMemo(() => {
+        const startIndex = (safePage - 1) * limit;
+        return filteredBrands.slice(startIndex, startIndex + limit);
+    }, [filteredBrands, safePage, limit]);
+
+    const emptyMessage =
+        status === 'active' && !keyword.trim()
+            ? 'No active brands found'
+            : status === 'inactive' && !keyword.trim()
+              ? 'No inactive brands found'
+              : 'No brands found';
+
+    const showSkeleton = isLoading || (isFetching && brands.length === 0);
 
     return (
         <div className="space-y-8">
-            {/* Header Section */}
+            {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight text-white">Brands</h1>
-                    <p className="text-slate-400 mt-1">Manage brand labels and active store listings.</p>
-                </div>
-                <Button onClick={() => setIsAddOpen(true)} className="rounded-full px-6 bg-blue-600 hover:bg-blue-500 text-white">
-                    <Plus className="size-4 mr-2" />
-                    Add New Brand
-                </Button>
-            </div>
-
-            {/* Stats Cards Section */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {stats.map((stat, idx) => (
-                    <Card key={idx} className="border border-slate-800 shadow-sm bg-slate-900/80 overflow-hidden">
-                        <CardContent className="p-6">
-                            <div className="flex items-center gap-4">
-                                <div className={`size-12 rounded-2xl ${stat.bg} flex items-center justify-center`}>
-                                    <stat.icon className={`size-6 ${stat.color}`} />
-                                </div>
-                                <div>
-                                    <p className="text-sm font-medium text-slate-400">{stat.label}</p>
-                                    <h3 className="text-2xl font-bold text-white">{stat.value}</h3>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                ))}
-            </div>
-
-            {/* Main Table Card */}
-            <Card className="border border-slate-800 shadow-sm overflow-hidden bg-slate-900/80">
-                <div className="p-6 border-b border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="relative max-w-sm w-full">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
-                        <Input
-                            placeholder="Search brands..."
-                            className="pl-9 rounded-full bg-slate-800/60 border-slate-700 text-white placeholder:text-slate-400 focus-visible:ring-1 focus-visible:ring-blue-500"
-                            value={keyword}
-                            onChange={(e) => setKeyword(e.target.value)}
-                        />
-                    </div>
-                    <div className="text-sm text-slate-400">
-                        Showing {filteredBrands.length} of {brands.length} brands
-                    </div>
+                    <h1 className="text-3xl font-black tracking-tight text-white">Brands</h1>
+                    <p className="text-slate-400 mt-1 text-sm">
+                        Manage brand labels and active store listings.
+                    </p>
                 </div>
 
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left">
-                        <thead className="bg-slate-800/40 text-xs uppercase tracking-wider text-slate-400 font-semibold border-b border-slate-800">
-                            <tr>
-                                <th className="px-6 py-4">Brand Name</th>
-                                <th className="px-6 py-4">Description</th>
-                                <th className="px-6 py-4">Status</th>
-                                <th className="px-6 py-4 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-800">
-                            {isLoading || isFetching ? (
-                                Array.from({ length: 4 }).map((_, i) => (
-                                    <tr key={i} className="animate-pulse">
-                                        <td className="px-6 py-4"><div className="h-4 bg-slate-800 rounded w-32"></div></td>
-                                        <td className="px-6 py-4"><div className="h-4 bg-slate-800 rounded w-48"></div></td>
-                                        <td className="px-6 py-4"><div className="h-4 bg-slate-800 rounded w-20"></div></td>
-                                        <td className="px-6 py-4 text-right"><div className="h-8 bg-slate-800 rounded w-20 ml-auto"></div></td>
-                                    </tr>
-                                ))
-                            ) : filteredBrands.length > 0 ? (
-                                filteredBrands.map((brand) => (
-                                    <tr key={brand._id} className="hover:bg-slate-800/50 transition-colors group">
-                                        <td className="px-6 py-4 font-semibold text-white">{brand.name}</td>
-                                        <td className="px-6 py-4 text-sm text-slate-400 max-w-md truncate">
-                                            {brand.description || '-'}
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            {brand.isActive ? (
-                                                <Badge className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shadow-none hover:bg-emerald-500/20">
-                                                    Active
-                                                </Badge>
-                                            ) : (
-                                                <Badge className="bg-rose-500/10 text-rose-400 border border-rose-500/20 shadow-none hover:bg-rose-500/20">
-                                                    Inactive
-                                                </Badge>
-                                            )}
-                                        </td>
-                                        <td className="px-6 py-4 text-right">
-                                            <div className="flex justify-end gap-1">
-                                                <Button 
-                                                    variant="ghost" 
-                                                    size="icon" 
-                                                    onClick={() => setEditingBrand(brand)}
-                                                    className="rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
-                                                    title="Edit Brand"
-                                                >
-                                                    <Edit className="size-4" />
-                                                </Button>
-                                                <Button 
-                                                    variant="ghost" 
-                                                    size="icon" 
-                                                    onClick={() => handleToggle(brand._id)}
-                                                    disabled={togglingId === brand._id}
-                                                    className={`rounded-full ${
-                                                        brand.isActive 
-                                                            ? 'text-slate-400 hover:bg-rose-500/10 hover:text-rose-400' 
-                                                            : 'text-slate-400 hover:bg-emerald-500/10 hover:text-emerald-400'
-                                                    }`}
-                                                    title={brand.isActive ? 'Deactivate Brand' : 'Activate Brand'}
-                                                >
-                                                    {togglingId === brand._id ? (
-                                                        <Loader2 className="size-4 animate-spin text-slate-400" />
-                                                    ) : (
-                                                        <Power className="size-4" />
-                                                    )}
-                                                </Button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))
-                            ) : (
-                                <tr>
-                                    <td colSpan={4} className="px-6 py-20 text-center">
-                                        <div className="flex flex-col items-center gap-3">
-                                            <div className="size-16 rounded-full bg-slate-800/50 flex items-center justify-center">
-                                                <Bookmark className="size-8 text-slate-500" />
-                                            </div>
-                                            <div className="text-slate-400 font-medium">No brands found</div>
-                                        </div>
-                                    </td>
-                                </tr>
+                <div className="flex items-center gap-2 self-start md:self-auto">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => refetch()}
+                        disabled={isFetching}
+                        className="rounded-full px-4 border-slate-700 bg-[#0e1322] text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+                    >
+                        <RefreshCw className={`size-4 mr-2 ${isFetching ? 'animate-spin' : ''}`} />
+                        Refresh
+                    </Button>
+                    <Button
+                        type="button"
+                        onClick={() => setIsAddOpen(true)}
+                        className="rounded-full px-6 bg-blue-600 hover:bg-blue-500 text-white font-semibold shadow-[0_0_15px_rgba(37,99,235,0.35)] transition-all cursor-pointer"
+                    >
+                        <Plus className="size-4 mr-2" />
+                        Add New Brand
+                    </Button>
+                </div>
+            </div>
+
+            {/* Interactive Stats Cards */}
+            <BrandStatsGrid
+                totalCount={brands.length}
+                activeCount={activeCount}
+                inactiveCount={inactiveCount}
+                activeFilter={status}
+                onSelectFilter={handleStatusChange}
+            />
+
+            {/* Table Card */}
+            <Card className="border border-slate-800/80 shadow-2xl overflow-hidden bg-[#0e1322] rounded-3xl py-0 gap-0">
+                <BrandFiltersToolbar
+                    keyword={keyword}
+                    status={status}
+                    limit={limit}
+                    hasActiveFilters={hasActiveFilters}
+                    onKeywordChange={handleKeywordChange}
+                    onStatusChange={handleStatusChange}
+                    onLimitChange={handleLimitChange}
+                    onReset={handleResetFilters}
+                />
+
+                {isError ? (
+                    <div className="py-16 px-6 flex flex-col items-center justify-center text-center gap-3">
+                        <div className="size-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center">
+                            <AlertCircle className="size-6 text-rose-400" />
+                        </div>
+                        <p className="text-base font-bold text-white">Failed to load brands</p>
+                        <p className="text-sm text-slate-400">
+                            Something went wrong while loading brands. Please try again.
+                        </p>
+                        <div className="flex items-center gap-2 mt-2">
+                            {hasActiveFilters && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={handleResetFilters}
+                                    className="rounded-full px-5 border-slate-700 text-slate-300 hover:bg-slate-800 cursor-pointer"
+                                >
+                                    Clear Filters
+                                </Button>
                             )}
-                        </tbody>
-                    </table>
-                </div>
+                            <Button
+                                type="button"
+                                onClick={() => refetch()}
+                                className="rounded-full px-6 bg-blue-600 hover:bg-blue-500 text-white cursor-pointer"
+                            >
+                                Retry
+                            </Button>
+                        </div>
+                    </div>
+                ) : (
+                    <>
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left">
+                                <thead className="bg-[#070913]/60 text-[11px] uppercase tracking-wider text-slate-400 font-bold border-b border-slate-800/80">
+                                    <tr>
+                                        <th className="px-6 py-4">Brand Name</th>
+                                        <th className="px-6 py-4">Description</th>
+                                        <th className="px-6 py-4">Status</th>
+                                        <th className="px-6 py-4 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-800/60">
+                                    {showSkeleton ? (
+                                        <BrandTableSkeleton rows={Math.min(limit, 8)} />
+                                    ) : paginatedBrands.length > 0 ? (
+                                        paginatedBrands.map((brand) => (
+                                            <BrandTableRow
+                                                key={brand._id}
+                                                brand={brand}
+                                                isToggling={togglingId === brand._id}
+                                                onEdit={setEditingBrand}
+                                                onToggleStatus={handleToggle}
+                                            />
+                                        ))
+                                    ) : (
+                                        <tr>
+                                            <td colSpan={4} className="px-6 py-20 text-center">
+                                                <div className="flex flex-col items-center gap-3">
+                                                    <div className="size-16 rounded-2xl bg-slate-800/50 border border-slate-800 flex items-center justify-center">
+                                                        <Bookmark className="size-8 text-slate-600" />
+                                                    </div>
+                                                    <p className="text-slate-400 font-semibold">
+                                                        {emptyMessage}
+                                                    </p>
+                                                    {hasActiveFilters && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={handleResetFilters}
+                                                            className="mt-1 border-slate-700 text-slate-300 hover:bg-slate-800 rounded-xl cursor-pointer"
+                                                        >
+                                                            Clear filters
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {/* Pagination Footer */}
+                        <div className="p-6 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="text-sm font-semibold text-slate-400">
+                                Showing {startItem} to {endItem} of {total} brands
+                            </div>
+
+                            {total > 0 && (
+                                <Pagination
+                                    currentPage={safePage}
+                                    totalPages={totalPages}
+                                    onPageChange={handlePageChange}
+                                />
+                            )}
+                        </div>
+                    </>
+                )}
             </Card>
 
             <AddBrandModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} />
-            <EditBrandModal isOpen={!!editingBrand} brand={editingBrand} onClose={() => setEditingBrand(null)} />
+            <EditBrandModal
+                isOpen={!!editingBrand}
+                brand={editingBrand}
+                onClose={() => setEditingBrand(null)}
+            />
         </div>
     );
 };
