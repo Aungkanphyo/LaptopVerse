@@ -31,11 +31,13 @@ const inquirySchema = new Schema<IInquiry>(
     adminNotes: {
       type: String,
       trim: true,
+      maxlength: [2000, 'Admin notes cannot exceed 2000 characters'],
       default: '',
     },
     replyMessage: {
       type: String,
       trim: true,
+      maxlength: [5000, 'Reply message cannot exceed 5000 characters'],
       default: '',
     },
     repliedAt: {
