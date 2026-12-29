@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
     useGetAllGuidesAdminQuery,
     useDeleteGuideMutation,
@@ -9,7 +9,9 @@ import { Plus, Edit2, Trash2, BookOpen, Clock, Loader2, Eye, EyeOff, ChevronRigh
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { useAppSelector } from "@/hooks/redux.hooks";
+import { getApiErrorMessage } from "@/utils/errorHelpers";
 import GuideFormModal from "./components/GuideFormModal";
+import DeleteGuideDialog from "./components/guides/DeleteGuideDialog";
 
 const GuideManagement = () => {
     const isAdmin = useAppSelector((s) => s.auth.user?.role === "admin");
@@ -26,6 +28,7 @@ const GuideManagement = () => {
     const [deleteGuide, { isLoading: isDeleting }] = useDeleteGuideMutation();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedGuide, setSelectedGuide] = useState<IGuide | null>(null);
+    const [guideToDelete, setGuideToDelete] = useState<IGuide | null>(null);
 
     const [viewGuideId, setViewGuideId] = useState<string | null>(null);
     const { data: detailData, isLoading: isDetailLoading } = useGetGuideByIdAdminQuery(
@@ -54,18 +57,34 @@ const GuideManagement = () => {
         setSelectedGuide(null);
     };
 
-    const handleDelete = async (id: string, title: string) => {
-        if (window.confirm(`Are you sure you want to delete "${title}"?`)) {
-            try {
-                await deleteGuide(id).unwrap();
-                toast.success("Guide deleted successfully");
-                refetch();
-            } catch (err: unknown) {
-                const error = err as { data?: { message?: string } };
-                toast.error(error?.data?.message || "Failed to delete guide");
+    const handleConfirmDelete = useCallback(async () => {
+        if (!guideToDelete) return;
+
+        const targetId = guideToDelete._id;
+        const isLastItemOnPage = (data?.guides.length ?? 0) === 1 && page > 1;
+
+        try {
+            await deleteGuide(targetId).unwrap();
+            toast.success("Guide deleted successfully");
+
+            if (viewGuideId === targetId) {
+                setViewGuideId(null);
             }
+            if (selectedGuide?._id === targetId) {
+                setSelectedGuide(null);
+                setIsModalOpen(false);
+            }
+            setGuideToDelete(null);
+
+            if (isLastItemOnPage) {
+                setPage((prev) => Math.max(1, prev - 1));
+            } else {
+                refetch();
+            }
+        } catch (err: unknown) {
+            toast.error(getApiErrorMessage(err, "Failed to delete guide"));
         }
-    };
+    }, [guideToDelete, data?.guides.length, page, deleteGuide, viewGuideId, selectedGuide, refetch]);
     const totalPages = data?.pagination?.pages || 1;
 
     return (
@@ -210,9 +229,11 @@ const GuideManagement = () => {
                                                 </button>
                                                 {isAdmin && (
                                                     <button
-                                                        onClick={() => handleDelete(guide._id, guide.title)}
+                                                        type="button"
+                                                        onClick={() => setGuideToDelete(guide)}
                                                         disabled={isDeleting}
-                                                        className="p-2 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors"
+                                                        aria-label={`Delete guide ${guide.title}`}
+                                                        className="p-2 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                                                         title="Delete Guide"
                                                     >
                                                         <Trash2 className="size-4" />
@@ -338,6 +359,12 @@ const GuideManagement = () => {
                     )}
                 </DialogContent>
             </Dialog>
+            <DeleteGuideDialog
+                guide={guideToDelete}
+                isDeleting={isDeleting}
+                onClose={() => setGuideToDelete(null)}
+                onConfirm={handleConfirmDelete}
+            />
         </div>
     );
 };
