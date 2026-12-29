@@ -3,7 +3,6 @@ import { formatPrice } from "@/utils/formatCurrency";
 import {
     ArrowRight,
     CheckCircle2,
-    Loader2,
     PackageCheck,
     Phone,
     ShieldCheck,
@@ -12,15 +11,13 @@ import {
 interface CodSectionProps {
     itemsPrice: number;
     totalPrice: number;
-    onSubmitOrder: () => void;
-    isPlacingOrder: boolean;
+    onContinueToReview: () => void;
 }
 
 export const CodSection = ({
     itemsPrice,
     totalPrice,
-    onSubmitOrder,
-    isPlacingOrder,
+    onContinueToReview,
 }: CodSectionProps) => {
     return (
         <div className="space-y-6">
@@ -79,28 +76,20 @@ export const CodSection = ({
                 </div>
             </div>
 
-            {/* Submit Action */}
+            {/* Continue to Step 3 Action */}
             <Button
                 type="button"
-                onClick={onSubmitOrder}
-                disabled={isPlacingOrder || totalPrice <= 0}
+                onClick={onContinueToReview}
+                disabled={totalPrice <= 0}
                 className="w-full h-14 rounded-2xl text-base font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/30 transition-all cursor-pointer"
             >
-                {isPlacingOrder ? (
-                    <>
-                        <Loader2 className="size-5 mr-2 animate-spin" />
-                        Placing Order...
-                    </>
-                ) : (
-                    <span className="flex items-center gap-2">
-                        Confirm COD Order <ArrowRight className="size-4" />
-                    </span>
-                )}
+                <span className="flex items-center gap-2">
+                    Review Order <ArrowRight className="size-4" />
+                </span>
             </Button>
 
             <p className="text-center text-[11px] text-slate-500 leading-snug">
-                By confirming, you agree to pay cash upon order arrival at your shipping
-                address.
+                You&apos;ll review your full order details on the next step before confirming.
             </p>
         </div>
     );

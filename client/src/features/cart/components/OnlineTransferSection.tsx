@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { PaymentAccountCard } from "./PaymentAccountCard";
 import { PaymentSlipUpload } from "./PaymentSlipUpload";
-import { ArrowRight, Info, Loader2 } from "lucide-react";
+import { ArrowRight, Info } from "lucide-react";
 import type { IManualPaymentAccount } from "@/types/payment.types";
 
 interface OnlineTransferSectionProps {
@@ -15,8 +15,7 @@ interface OnlineTransferSectionProps {
     slipPreview: string | null;
     onFileSelect: (file: File) => void;
     onRemoveFile: () => void;
-    onSubmitOrder: () => void;
-    isPlacingOrder: boolean;
+    onContinueToReview: () => void;
 }
 
 export const OnlineTransferSection = ({
@@ -30,8 +29,7 @@ export const OnlineTransferSection = ({
     slipPreview,
     onFileSelect,
     onRemoveFile,
-    onSubmitOrder,
-    isPlacingOrder,
+    onContinueToReview,
 }: OnlineTransferSectionProps) => {
     const getInstructionText = () => {
         if (isLoadingInstructions) return "Loading instructions...";
@@ -92,28 +90,20 @@ export const OnlineTransferSection = ({
                 onRemoveFile={onRemoveFile}
             />
 
-            {/* Submit Action */}
+            {/* Continue to Step 3 Action */}
             <Button
                 type="button"
-                onClick={onSubmitOrder}
-                disabled={isPlacingOrder || accounts.length === 0 || !slipFile}
+                onClick={onContinueToReview}
+                disabled={accounts.length === 0 || !slipFile}
                 className="w-full h-14 rounded-2xl text-base font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/30 transition-all cursor-pointer"
             >
-                {isPlacingOrder ? (
-                    <>
-                        <Loader2 className="size-5 mr-2 animate-spin" />
-                        Placing Order...
-                    </>
-                ) : (
-                    <span className="flex items-center gap-2">
-                        Place Order <ArrowRight className="size-4" />
-                    </span>
-                )}
+                <span className="flex items-center gap-2">
+                    Review Order <ArrowRight className="size-4" />
+                </span>
             </Button>
 
             <p className="text-center text-[11px] text-slate-500 leading-snug">
-                By placing this order, you confirm you've transferred the exact total
-                amount or provided a valid payment receipt.
+                You&apos;ll review your shipping address, items, and receipt before placing your order.
             </p>
         </div>
     );

@@ -15,8 +15,8 @@ const STEPS: ReadonlyArray<{
     description: string;
 }> = [
         { step: 1, title: "Shipping", description: "Delivery details" },
-        { step: 2, title: "Payment", description: "Manual transfer" },
-        { step: 3, title: "Confirm", description: "Place order" },
+        { step: 2, title: "Payment", description: "Choose method" },
+        { step: 3, title: "Confirm", description: "Review & place order" },
     ];
 
 function StepCircle({

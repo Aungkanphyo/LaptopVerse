@@ -12,6 +12,7 @@ import type { IManualPaymentAccount } from "@/types/payment.types";
 import { PaymentMethodTabs, type PaymentTabType } from "./components/PaymentMethodTabs";
 import { OnlineTransferSection } from "./components/OnlineTransferSection";
 import { CodSection } from "./components/CodSection";
+import { OrderReviewStep } from "./components/OrderReviewStep";
 import { isFetchBaseQueryError } from "@/utils/errorHelpers";
 
 const PaymentScreen = () => {
@@ -23,6 +24,7 @@ const PaymentScreen = () => {
     const { data, isLoading, isError } = useGetPublicManualPaymentInfoQuery();
     const [createOrder, { isLoading: isPlacingOrder }] = useCreateOrderMutation();
 
+    const [checkoutStep, setCheckoutStep] = useState<2 | 3>(2);
     const [paymentMethod, setPaymentMethod] = useState<PaymentTabType>("online");
     const [userPickedIndex, setUserPickedIndex] = useState<number | null>(null);
     const [slipFile, setSlipFile] = useState<File | null>(null);
@@ -39,6 +41,13 @@ const PaymentScreen = () => {
             navigate("/shipping");
         }
     }, [cart.cartItems.length, cart.shippingInfo, navigate]);
+
+    // Revoke slip object URL on unmount
+    useEffect(() => {
+        return () => {
+            if (slipPreview) URL.revokeObjectURL(slipPreview);
+        };
+    }, [slipPreview]);
 
     const accounts = useMemo<IManualPaymentAccount[]>(
         () => data?.accounts || [],
@@ -61,21 +70,28 @@ const PaymentScreen = () => {
 
     const selectedAccount = selectedIndex >= 0 ? accounts[selectedIndex] : undefined;
 
-    // File Handlers with Memory Management
+    // File Handlers (object URL cleanup is handled by the effect above)
     const handleFileSelect = (file: File) => {
-        if (slipPreview) URL.revokeObjectURL(slipPreview);
         setSlipFile(file);
         setSlipPreview(URL.createObjectURL(file));
     };
 
     const handleRemoveFile = () => {
-        if (slipPreview) URL.revokeObjectURL(slipPreview);
         setSlipFile(null);
         setSlipPreview(null);
     };
 
-    const handlePlaceOrder = async () => {
-        if (!cart.shippingInfo) return;
+    const goToStep = (nextStep: 2 | 3) => {
+        setCheckoutStep(nextStep);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    const handleContinueToReview = () => {
+        if (!cart.shippingInfo) {
+            toast.error("Please provide shipping address first.");
+            navigate("/shipping");
+            return;
+        }
 
         if (paymentMethod === "online") {
             if (!selectedAccount) {
@@ -84,6 +100,25 @@ const PaymentScreen = () => {
             }
             if (!slipFile) {
                 toast.error("Please upload your payment slip.");
+                return;
+            }
+        }
+
+        goToStep(3);
+    };
+
+    const handlePlaceOrder = async () => {
+        if (!cart.shippingInfo) return;
+
+        if (paymentMethod === "online") {
+            if (!selectedAccount) {
+                toast.error("Please select a payment account.");
+                goToStep(2);
+                return;
+            }
+            if (!slipFile) {
+                toast.error("Please upload your payment slip.");
+                goToStep(2);
                 return;
             }
         }
@@ -131,6 +166,7 @@ const PaymentScreen = () => {
                 totalPrice: cart.totalPrice,
                 slipFile: paymentMethod === "online" ? slipFile : null,
             }).unwrap();
+
             isSubmittedRef.current = true;
             const createdOrderCode = res.order?.orderCode;
             const userPhoneNo = res.order?.shippingInfo?.phoneNo || cart.shippingInfo.phoneNo;
@@ -161,46 +197,63 @@ const PaymentScreen = () => {
     return (
         <div className="min-h-screen bg-[#070913] text-slate-100 py-10">
             <div className="container max-w-2xl mx-auto px-4">
-                <CheckoutSteps currentStep={2} className="mb-8" />
+                <CheckoutSteps currentStep={checkoutStep} className="mb-8" />
 
                 <Card className="rounded-3xl border border-slate-800/80 bg-[#0e1322] shadow-2xl overflow-hidden p-6 md:p-8">
-                    <div className="mb-6">
-                        <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">
-                            Payment Method
-                        </h1>
-                        <p className="text-sm text-slate-400 mt-1">
-                            Choose how you would like to pay for your order.
-                        </p>
-                    </div>
+                    {checkoutStep === 2 ? (
+                        <>
+                            <div className="mb-6">
+                                <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">
+                                    Payment Method
+                                </h1>
+                                <p className="text-sm text-slate-400 mt-1">
+                                    Choose how you would like to pay for your order.
+                                </p>
+                            </div>
 
-                    <PaymentMethodTabs
-                        activeTab={paymentMethod}
-                        onChangeTab={setPaymentMethod}
-                    />
+                            <PaymentMethodTabs
+                                activeTab={paymentMethod}
+                                onChangeTab={setPaymentMethod}
+                            />
 
-                    {paymentMethod === "online" ? (
-                        <OnlineTransferSection
-                            instructions={data?.instructions}
-                            isLoadingInstructions={isLoading}
-                            isInstructionsError={isError}
-                            accounts={accounts}
-                            selectedIndex={selectedIndex}
-                            onSelectAccountIndex={setUserPickedIndex}
-                            slipFile={slipFile}
-                            slipPreview={slipPreview}
-                            onFileSelect={handleFileSelect}
-                            onRemoveFile={handleRemoveFile}
-                            onSubmitOrder={handlePlaceOrder}
-                            isPlacingOrder={isPlacingOrder}
-                        />
-                    ) : (
-                        <CodSection
+                            {paymentMethod === "online" ? (
+                                <OnlineTransferSection
+                                    instructions={data?.instructions}
+                                    isLoadingInstructions={isLoading}
+                                    isInstructionsError={isError}
+                                    accounts={accounts}
+                                    selectedIndex={selectedIndex}
+                                    onSelectAccountIndex={setUserPickedIndex}
+                                    slipFile={slipFile}
+                                    slipPreview={slipPreview}
+                                    onFileSelect={handleFileSelect}
+                                    onRemoveFile={handleRemoveFile}
+                                    onContinueToReview={handleContinueToReview}
+                                />
+                            ) : (
+                                <CodSection
+                                    itemsPrice={cart.itemsPrice || 0}
+                                    totalPrice={cart.totalPrice || 0}
+                                    onContinueToReview={handleContinueToReview}
+                                />
+                            )}
+                        </>
+                    ) : cart.shippingInfo ? (
+                        <OrderReviewStep
+                            shippingInfo={cart.shippingInfo}
+                            cartItems={cart.cartItems}
                             itemsPrice={cart.itemsPrice || 0}
                             totalPrice={cart.totalPrice || 0}
-                            onSubmitOrder={handlePlaceOrder}
+                            paymentMethod={paymentMethod}
+                            selectedAccount={selectedAccount}
+                            slipFile={slipFile}
+                            slipPreview={slipPreview}
                             isPlacingOrder={isPlacingOrder}
+                            onEditShipping={() => navigate("/shipping")}
+                            onEditPayment={() => goToStep(2)}
+                            onConfirmOrder={handlePlaceOrder}
                         />
-                    )}
+                    ) : null}
                 </Card>
             </div>
         </div>
