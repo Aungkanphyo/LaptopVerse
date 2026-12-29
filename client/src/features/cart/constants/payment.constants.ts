@@ -6,35 +6,42 @@ export interface ProviderBrandConfig {
     initials: string;
 }
 
+const NEUTRAL_BADGE = "bg-slate-800/80 text-slate-200 border-slate-700/80";
+const NEUTRAL_ACCENT = "from-slate-700 to-slate-800 border border-slate-600/60";
+
+/**
+ * Brand-neutral styling across all providers so checkout stays visually
+ * cohesive regardless of which providers are configured.
+ */
 export const PROVIDER_BRAND: Record<ManualPaymentProvider, ProviderBrandConfig> = {
     KPay: {
-        badge: "bg-blue-500/10 text-blue-400 border-blue-500/30",
-        accent: "from-blue-600 to-blue-500",
-        initials: "K",
+        badge: NEUTRAL_BADGE,
+        accent: NEUTRAL_ACCENT,
+        initials: "KP",
     },
     "AYA Pay": {
-        badge: "bg-purple-500/10 text-purple-400 border-purple-500/30",
-        accent: "from-purple-600 to-purple-500",
-        initials: "A",
+        badge: NEUTRAL_BADGE,
+        accent: NEUTRAL_ACCENT,
+        initials: "AY",
     },
     "Wave Money": {
-        badge: "bg-amber-500/10 text-amber-400 border-amber-500/30",
-        accent: "from-amber-500 to-yellow-500",
-        initials: "W",
+        badge: NEUTRAL_BADGE,
+        accent: NEUTRAL_ACCENT,
+        initials: "WM",
     },
     "UAB Pay": {
-        badge: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-        accent: "from-emerald-600 to-emerald-500",
-        initials: "U",
+        badge: NEUTRAL_BADGE,
+        accent: NEUTRAL_ACCENT,
+        initials: "UB",
     },
     "CB Pay": {
-        badge: "bg-rose-500/10 text-rose-400 border-rose-500/30",
-        accent: "from-rose-600 to-rose-500",
-        initials: "C",
+        badge: NEUTRAL_BADGE,
+        accent: NEUTRAL_ACCENT,
+        initials: "CB",
     },
     Other: {
-        badge: "bg-slate-500/10 text-slate-400 border-slate-500/30",
-        accent: "from-slate-600 to-slate-500",
-        initials: "O",
+        badge: NEUTRAL_BADGE,
+        accent: NEUTRAL_ACCENT,
+        initials: "OT",
     },
 };
