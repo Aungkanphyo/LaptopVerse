@@ -1,15 +1,43 @@
 import { useGetPublishedGuidesQuery, type IGuide } from "@/features/guides/guideApiSlice";
-import { BookOpen, Clock, ChevronRight, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeft, BookOpen, Clock, ChevronRight, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const BuyingGuides = () => {
+    const navigate = useNavigate();
     const { data, isLoading } = useGetPublishedGuidesQuery();
     const [activeGuide, setActiveGuide] = useState<IGuide | null>(null);
 
+    useEffect(() => {
+        window.scrollTo(0, 0);
+    }, []);
+
+    const handleBack = () => {
+        if (window.history.state?.idx > 0) {
+            navigate(-1);
+        } else {
+            navigate("/");
+        }
+    };
+
     return (
-        <div className="min-h-screen bg-[#0a0d18] text-slate-100 py-12">
+        <div className="min-h-screen bg-[#0a0d18] text-slate-100 py-10 sm:py-12">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                {/* Back Button */}
+                <div className="mb-6">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={handleBack}
+                        className="gap-2 text-slate-400 hover:text-white hover:bg-slate-800/60 transition-colors cursor-pointer group"
+                    >
+                        <ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" />
+                        <span>Back</span>
+                    </Button>
+                </div>
+
                 {/* Header Section */}
                 <div className="text-center max-w-2xl mx-auto mb-12">
                     <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-semibold uppercase tracking-wider mb-4 shadow-[0_0_12px_rgba(59,130,246,0.15)]">
