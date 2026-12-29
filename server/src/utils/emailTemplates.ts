@@ -78,7 +78,7 @@ export const getOTPVerificationTemplate = (userName: string, otpCode: string) =>
         <p>Thank you for signing up with <strong>LaptopVerse</strong>! Please use the following 6-digit Verification Code to complete your registration:</p>
         
         <div style="text-align: center; margin: 30px 0;">
-            <span style="font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #2563eb; background: #eff6ff; padding: 12px 24px; border-radius: 8px; border: 1px dashed #2563eb;">
+            <span style="display: inline-block; font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #2563eb; background: #eff6ff; padding: 12px 24px; border-radius: 8px; border: 1px dashed #2563eb;">
                 ${safeOtp}
             </span>
         </div>
@@ -114,7 +114,7 @@ export const getPaymentApprovedTemplate = (
                <p>Your order is now being processed and will be shipped soon.</p>`
     }
         <div style="text-align: center; margin: 25px 0;">
-            <span style="font-size: 14px; color: #15803d; background: #f0fdf4; padding: 10px 20px; border-radius: 6px; border: 1px solid #bbf7d0;">
+            <span style="display: inline-block; line-height: 1.4; font-size: 14px; color: #15803d; background: #f0fdf4; padding: 10px 20px; border-radius: 6px; border: 1px solid #bbf7d0;">
                 ${isCod ? 'Status: Order Confirmed (Cash on Delivery)' : 'Status: Payment Confirmed (Paid)'}
             </span>
         </div>
