@@ -8,6 +8,7 @@ export interface ISession {
     userAgent: string;
     ip: string;
     lastActive: string;
+    isCurrent?: boolean;
 }
 
 // User Data format return from backend

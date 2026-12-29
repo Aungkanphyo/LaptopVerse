@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { NextFunction, Request, Response } from "express";
 import { authenticator } from 'otplib';
 import { asyncHandler } from "../utils/asyncHandler";
@@ -281,36 +282,67 @@ export const disable2FA = asyncHandler(async (req: Request, res: Response, next:
 });
 
 /**
- * @desc    Get Active Sessions List
+ * @desc    Get Active Sessions List (sorted with current session first, then newest lastActive)
  * @route   GET /api/v1/auth/sessions
  * @access  Private
  */
 export const getActiveSessions = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const user = await User.findById(req.userId);
+    const user = await User.findById(req.userId).select('sessions').lean();
     if (!user) return next(new AppError('User not found', 404));
+
+    const currentSessionId = req.sessionId;
+    const sessions = (user.sessions ?? [])
+        .map((session) => ({
+            _id: session._id,
+            userAgent: session.userAgent,
+            ip: session.ip,
+            lastActive: session.lastActive,
+            isCurrent: Boolean(currentSessionId && session._id.toString() === currentSessionId),
+        }))
+        .sort((a, b) => {
+            if (a.isCurrent !== b.isCurrent) {
+                return a.isCurrent ? -1 : 1;
+            }
+            const timeA = new Date(a.lastActive).getTime();
+            const timeB = new Date(b.lastActive).getTime();
+            return (Number.isNaN(timeB) ? 0 : timeB) - (Number.isNaN(timeA) ? 0 : timeA);
+        });
 
     res.status(200).json({
         success: true,
-        sessions: user.sessions
+        sessions,
     });
 });
 
 /**
- * @desc    Revoke Session by ID
+ * @desc    Revoke Session by ID (other devices only)
  * @route   DELETE /api/v1/auth/sessions/:sessionId
  * @access  Private
  */
 export const revokeSession = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const { sessionId } = req.params;
 
+    if (!sessionId || !mongoose.Types.ObjectId.isValid(sessionId)) {
+        return next(new AppError('Invalid session ID format', 400));
+    }
+
+    if (req.sessionId && sessionId === req.sessionId) {
+        return next(new AppError('Cannot revoke the current session. Please use Logout instead.', 400));
+    }
+
     const user = await User.findById(req.userId);
     if (!user) return next(new AppError('User not found', 404));
+
+    const sessionExists = user.sessions.some((s) => s._id.toString() === sessionId);
+    if (!sessionExists) {
+        return next(new AppError('Session not found', 404));
+    }
 
     user.sessions = user.sessions.filter((s) => s._id.toString() !== sessionId);
     await user.save();
 
     res.status(200).json({
         success: true,
-        message: 'Session revoked successfully'
+        message: 'Session revoked successfully',
     });
 });
