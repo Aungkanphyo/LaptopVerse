@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, Truck, CheckCircle2, XCircle, Package } from "lucide-react";
+import { Loader2, Truck, CheckCircle2, XCircle, Package, AlertTriangle } from "lucide-react";
+import { buildTransactionVerificationUrl } from "@/utils/orderHelpers";
 import type { IAdminOrder, OrderStatus } from "@/types/order.types";
 
 interface UpdateStatusModalProps {
@@ -27,6 +29,13 @@ const STATUS_OPTIONS: { status: OrderStatus; icon: typeof Package; activeClass: 
     { status: "Cancelled", icon: XCircle, activeClass: "bg-rose-600 hover:bg-rose-500 text-white" },
 ];
 
+const ALLOWED_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+    Processing: ["Shipped", "Cancelled"],
+    Shipped: ["Delivered", "Cancelled"],
+    Delivered: [],
+    Cancelled: [],
+};
+
 export const UpdateStatusModal = ({
     order,
     isOpen,
@@ -34,13 +43,23 @@ export const UpdateStatusModal = ({
     onClose,
     onSubmit,
 }: UpdateStatusModalProps) => {
+    const isPaymentVerified = order.paymentInfo?.status === "succeeded";
     const [selectedStatus, setSelectedStatus] = useState<OrderStatus>(order.orderStatus);
     const [courierName, setCourierName] = useState(order.trackingInfo?.courierName || "");
     const [trackingNumber, setTrackingNumber] = useState(order.trackingInfo?.trackingNumber || "");
     const [cancellationReason, setCancellationReason] = useState(order?.cancellationReason || "");
     if (!order) return null;
+
+    const allowedNextStatuses = ALLOWED_STATUS_TRANSITIONS[order.orderStatus] ?? [];
+    const isSubmitBlocked =
+        isUpdating ||
+        !isPaymentVerified ||
+        selectedStatus === order.orderStatus ||
+        !allowedNextStatuses.includes(selectedStatus);
+
     const handleFormSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        if (isSubmitBlocked) return;
         onSubmit({
             id: order._id,
             status: selectedStatus,
@@ -52,17 +71,38 @@ export const UpdateStatusModal = ({
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-w-md w-full bg-slate-900 border-slate-800 text-slate-100 p-6 rounded-2xl shadow-2xl">
-                <DialogHeader className="border-b border-slate-800 pb-3">
+            <DialogContent className="sm:max-w-md w-[calc(100%-2rem)] bg-slate-900 border-slate-800 text-slate-100 p-6 rounded-2xl shadow-2xl">
+                <DialogHeader className="border-b border-slate-800 pb-3 pr-8">
                     <DialogTitle className="text-lg font-bold text-white flex items-center gap-2">
-                        <Package className="size-5 text-blue-400" /> Update Order Status
+                        <Package className="size-5 text-blue-400 shrink-0" /> Update Order Status
                     </DialogTitle>
-                    <p className="text-xs text-slate-400 font-mono">
+                    <p className="text-xs text-slate-400 font-mono break-all">
                         Order #{order._id}
                     </p>
                 </DialogHeader>
 
                 <form onSubmit={handleFormSubmit} className="space-y-5 pt-3">
+                    {!isPaymentVerified && (
+                        <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl flex items-start gap-2.5 text-xs text-amber-200/90">
+                            <AlertTriangle className="size-4 text-amber-400 shrink-0 mt-0.5" />
+                            <p className="leading-relaxed">
+                                Payment is currently{" "}
+                                <span className="font-semibold text-amber-300 capitalize">
+                                    {order.paymentInfo?.status || "pending"}
+                                </span>
+                                . Please review and approve or reject this order in{" "}
+                                <Link
+                                    to={buildTransactionVerificationUrl(order._id, order.paymentInfo?.id)}
+                                    onClick={onClose}
+                                    className="underline font-semibold text-amber-300 hover:text-amber-200"
+                                >
+                                    Transactions
+                                </Link>{" "}
+                                before updating its fulfillment status.
+                            </p>
+                        </div>
+                    )}
+
                     {/* Status Selection Buttons */}
                     <div className="space-y-2">
                         <label className="text-xs font-bold uppercase text-slate-400 tracking-wider">
@@ -71,14 +111,19 @@ export const UpdateStatusModal = ({
                         <div className="grid grid-cols-2 gap-2">
                             {STATUS_OPTIONS.map(({ status: st, icon: Icon, activeClass }) => {
                                 const isSelected = selectedStatus === st;
+                                const isAllowedTransition = allowedNextStatuses.includes(st);
+                                const isOptionDisabled =
+                                    isUpdating || !isPaymentVerified || !isAllowedTransition;
+
                                 return (
                                     <Button
                                         key={st}
                                         type="button"
                                         variant="outline"
                                         size="sm"
+                                        disabled={isOptionDisabled}
                                         onClick={() => setSelectedStatus(st)}
-                                        className={`rounded-xl capitalize justify-start gap-2 border-slate-800 transition-all ${isSelected
+                                        className={`rounded-xl capitalize justify-start gap-2 border-slate-800 transition-all disabled:cursor-not-allowed ${isSelected && !isOptionDisabled
                                                 ? activeClass
                                                 : "bg-slate-950 text-slate-400 hover:text-white hover:bg-slate-900"
                                             }`}
@@ -92,7 +137,7 @@ export const UpdateStatusModal = ({
                     </div>
 
                     {/* Conditional Input: Tracking Info when status is Shipped */}
-                    {selectedStatus === "Shipped" && (
+                    {selectedStatus === "Shipped" && isPaymentVerified && (
                         <div className="p-3.5 bg-slate-950/80 border border-slate-800 rounded-xl space-y-3 animate-in fade-in">
                             <div className="text-xs font-semibold text-purple-400 flex items-center gap-1.5">
                                 <Truck className="size-4" /> Delivery Tracking Details
@@ -147,8 +192,8 @@ export const UpdateStatusModal = ({
                         </Button>
                         <Button
                             type="submit"
-                            disabled={isUpdating}
-                            className="bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs min-w-28 flex items-center justify-center gap-2"
+                            disabled={isSubmitBlocked}
+                            className="bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs min-w-28 flex items-center justify-center gap-2 disabled:cursor-not-allowed"
                         >
                             {isUpdating ? <Loader2 className="size-4 animate-spin" /> : "Save Changes"}
                         </Button>

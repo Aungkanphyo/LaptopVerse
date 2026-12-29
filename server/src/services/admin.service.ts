@@ -183,7 +183,7 @@ export const getRecentOrders = async () => {
         .sort({ createdAt: -1 })
         .limit(5)
         .populate('user', 'fullName email') // User model ကနေ fullName နဲ့ email ကိုသာ ယူမယ်
-        .select('user totalPrice orderStatus createdAt'); // Order ကနေလိုတာဘဲယူ
+        .select('orderCode user totalPrice orderStatus createdAt'); // Order ကနေလိုတာဘဲယူ
 };
 
 export const updateUserRole = async (

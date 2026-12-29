@@ -688,9 +688,9 @@ export const updateOrderStatusAdminService = async (
             );
         }
 
-        if ((status === 'Shipped' || status === 'Delivered') && order.paymentInfo?.status !== 'succeeded') {
+        if (order.paymentInfo?.status !== 'succeeded') {
             throw new AppError(
-                `Cannot mark order as ${status} while payment status is ${order.paymentInfo?.status || 'unknown'}. Please verify/confirm payment first.`,
+                `Cannot update order status while payment status is ${order.paymentInfo?.status || 'unknown'}. Please approve or reject payment in Transaction Verification first.`,
                 400
             );
         }

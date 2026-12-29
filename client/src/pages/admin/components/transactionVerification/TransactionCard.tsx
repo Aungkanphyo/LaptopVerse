@@ -1,4 +1,4 @@
-import { useState, memo } from "react";
+import { useState, useEffect, useRef, memo } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -14,13 +14,17 @@ import {
     Banknote,
     Smartphone,
     FileText,
+    Sparkles,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { isCodOrder } from "@/utils/orderHelpers";
 import type { IAdminOrder } from "@/types/order.types";
 import { formatPrice } from "@/utils/formatCurrency";
 
 interface TransactionCardProps {
     order: IAdminOrder;
     isVerifying: boolean;
+    isHighlighted?: boolean;
     onApprove: (orderId: string) => void;
     onRejectClick: (order: IAdminOrder) => void;
     onPreviewSlip: (slipUrl: string) => void;
@@ -76,27 +80,55 @@ export const TransactionCard = memo(
     ({
         order,
         isVerifying,
+        isHighlighted = false,
         onApprove,
         onRejectClick,
         onPreviewSlip,
         onViewDetails,
     }: TransactionCardProps) => {
         const [imgError, setImgError] = useState(false);
+        const cardRef = useRef<HTMLDivElement>(null);
+
+        useEffect(() => {
+            if (isHighlighted && cardRef.current) {
+                cardRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+        }, [isHighlighted]);
 
         const rawPaymentId = order.paymentInfo?.id || "";
-        const isCOD = rawPaymentId.toLowerCase().startsWith("cod");
+        const isCOD = isCodOrder(rawPaymentId);
 
         // Extract provider name from paymentInfo.id (e.g. "manual:KPay:12345" -> "KPay")
         const paymentParts = rawPaymentId.split(":");
         const providerName = paymentParts.length >= 2 && paymentParts[0] === "manual" ? paymentParts[1] : undefined;
 
         return (
-            <Card className="border-slate-800 bg-slate-900/60 backdrop-blur-md shadow-md overflow-hidden rounded-2xl transition-all hover:border-slate-700">
+            <Card
+                ref={cardRef}
+                className={cn(
+                    "backdrop-blur-md overflow-hidden rounded-2xl transition-all",
+                    isHighlighted
+                        ? "border-amber-400/70 bg-slate-900/90 ring-2 ring-amber-400/30 shadow-xl shadow-amber-500/10"
+                        : "border-slate-800 bg-slate-900/60 shadow-md hover:border-slate-700"
+                )}
+            >
                 {/* Header */}
-                <CardHeader className="bg-slate-950/50 border-b border-slate-800/80 py-3 px-6 flex flex-row items-center justify-between">
+                <CardHeader
+                    className={cn(
+                        "border-b py-3 px-6 flex flex-row flex-wrap items-center justify-between gap-2",
+                        isHighlighted
+                            ? "bg-amber-500/10 border-amber-500/30"
+                            : "bg-slate-950/50 border-slate-800/80"
+                    )}
+                >
                     <div className="flex items-center gap-2.5 flex-wrap">
+                        {isHighlighted && (
+                            <Badge className="bg-amber-500/20 text-amber-300 border-amber-400/40 flex items-center gap-1 w-fit">
+                                <Sparkles className="size-3" /> Selected Order
+                            </Badge>
+                        )}
                         <span className="font-mono text-xs font-bold text-slate-400">
-                            #{order._id}
+                            {order.orderCode ? `${order.orderCode} · ` : ""}#{order._id}
                         </span>
                         <PaymentStatusBadge status={order.paymentInfo?.status} />
 

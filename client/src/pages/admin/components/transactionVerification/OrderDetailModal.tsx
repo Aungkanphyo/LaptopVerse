@@ -14,6 +14,7 @@ import {
     ExternalLink
 } from "lucide-react";
 import { formatPrice } from "@/utils/formatCurrency";
+import { isCodOrder } from "@/utils/orderHelpers";
 import type { IAdminOrder } from "@/types/order.types";
 
 interface OrderDetailModalProps {
@@ -31,62 +32,63 @@ export const OrderDetailModal = ({
 }: OrderDetailModalProps) => {
     if (!order) return null;
 
-    const rawPaymentId = order.paymentInfo?.id || "";
-    const isCOD = rawPaymentId.toLowerCase().startsWith("cod");
+    const isCOD = isCodOrder(order.paymentInfo?.id);
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-w-3xl w-[95vw] max-h-[90vh] overflow-y-auto bg-slate-900 border-slate-800 text-slate-100 p-6 rounded-2xl shadow-2xl">
+            <DialogContent className="w-[calc(100%-2rem)] sm:max-w-3xl max-h-[90vh] overflow-y-auto overflow-x-hidden bg-slate-900 border-slate-800 text-slate-100 p-5 sm:p-6 rounded-2xl shadow-2xl">
                 {/* Modal Header */}
-                <DialogHeader className="flex flex-row items-center justify-between border-b border-slate-800 pb-4">
-                    <div>
+                <DialogHeader className="min-w-0 flex flex-row flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4 pr-10 text-left">
+                    <div className="min-w-0">
                         <DialogTitle className="text-xl font-bold text-white flex items-center gap-2">
-                            <Package className="size-5 text-blue-400" /> Order Details
+                            <Package className="size-5 text-blue-400 shrink-0" /> Order Details
                         </DialogTitle>
-                        <p className="text-xs font-mono text-slate-400 mt-1">
+                        <p className="text-xs font-mono text-slate-400 mt-1 break-all">
                             ID: #{order._id}
                         </p>
                     </div>
                     <Badge
-                        className={
+                        className={`shrink-0 ${
                             order.orderStatus === "Delivered"
                                 ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                                : order.orderStatus === "Shipped"
+                                ? "bg-purple-500/10 text-purple-400 border-purple-500/20"
                                 : order.orderStatus === "Cancelled"
                                 ? "bg-rose-500/10 text-rose-400 border-rose-500/20"
                                 : "bg-blue-500/10 text-blue-400 border-blue-500/20"
-                        }
+                        }`}
                     >
                         {order.orderStatus}
                     </Badge>
                 </DialogHeader>
 
-                <div className="space-y-6 pt-2">
+                <div className="min-w-0 space-y-6 pt-2">
                     {/* Customer & Delivery Address Grid */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {/* Customer Info */}
-                        <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
+                        <div className="min-w-0 p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
                             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                                <User className="size-3.5 text-blue-400" /> Customer Information
+                                <User className="size-3.5 text-blue-400 shrink-0" /> Customer Information
                             </h4>
                             <div className="text-sm space-y-1">
-                                <p className="font-bold text-white">
+                                <p className="font-bold text-white break-words">
                                     {order.user?.fullName || order.user?.name || "Customer"}
                                 </p>
-                                <p className="text-slate-400 text-xs flex items-center gap-1.5">
-                                    <Mail className="size-3.5" /> {order.user?.email || "N/A"}
+                                <p className="text-slate-400 text-xs flex items-center gap-1.5 break-all">
+                                    <Mail className="size-3.5 shrink-0" /> {order.user?.email || "N/A"}
                                 </p>
                                 <p className="text-slate-400 text-xs flex items-center gap-1.5">
-                                    <Phone className="size-3.5" /> {order.shippingInfo?.phoneNo || "N/A"}
+                                    <Phone className="size-3.5 shrink-0" /> {order.shippingInfo?.phoneNo || "N/A"}
                                 </p>
                             </div>
                         </div>
 
                         {/* Delivery Address */}
-                        <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
+                        <div className="min-w-0 p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
                             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                                <MapPin className="size-3.5 text-amber-400" /> Shipping Address
+                                <MapPin className="size-3.5 text-amber-400 shrink-0" /> Shipping Address
                             </h4>
-                            <div className="text-xs text-slate-300 space-y-1">
+                            <div className="text-xs text-slate-300 space-y-1 break-words">
                                 <p className="font-medium text-white">{order.shippingInfo?.address}</p>
                                 <p className="text-slate-400">
                                     {order.shippingInfo?.city}, {order.shippingInfo?.postalCode}
@@ -97,9 +99,9 @@ export const OrderDetailModal = ({
                     </div>
 
                     {/* Order Items Table */}
-                    <div className="space-y-3">
+                    <div className="min-w-0 space-y-3">
                         <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                            <Package className="size-3.5 text-emerald-400" /> Ordered Items ({order.orderItems?.length || 0})
+                            <Package className="size-3.5 text-emerald-400 shrink-0" /> Ordered Items ({order.orderItems?.length || 0})
                         </h4>
 
                         <div className="rounded-xl border border-slate-800 overflow-hidden bg-slate-950/40">
@@ -109,14 +111,14 @@ export const OrderDetailModal = ({
                                         key={item.product || index}
                                         className="p-3.5 flex items-center justify-between gap-4 hover:bg-slate-900/40 transition-colors"
                                     >
-                                        <div className="flex items-center gap-3 min-w-0">
+                                        <div className="flex items-center gap-3 min-w-0 flex-1">
                                             <img
                                                 src={item.image}
                                                 alt={item.name}
                                                 className="size-12 object-cover rounded-lg border border-slate-800 bg-slate-900 shrink-0"
                                             />
-                                            <div className="min-w-0">
-                                                <p className="font-semibold text-sm text-white truncate max-w-xs sm:max-w-md">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="font-semibold text-sm text-white truncate">
                                                     {item.name}
                                                 </p>
                                                 <p className="text-xs text-slate-400">
@@ -142,29 +144,35 @@ export const OrderDetailModal = ({
                     {/* Payment & Price Summary */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
                         {/* Payment Info */}
-                        <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
+                        <div className="min-w-0 p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
                             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                                <CreditCard className="size-3.5 text-cyan-400" /> Payment Details
+                                <CreditCard className="size-3.5 text-cyan-400 shrink-0" /> Payment Details
                             </h4>
                             <div className="text-xs space-y-1.5">
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-slate-400">Method:</span>
                                     {isCOD ? (
                                         <span className="text-emerald-400 font-bold flex items-center gap-1">
-                                            <Banknote className="size-3.5" /> Cash on Delivery
+                                            <Banknote className="size-3.5 shrink-0" /> Cash on Delivery
                                         </span>
                                     ) : (
                                         <span className="text-blue-400 font-bold flex items-center gap-1">
-                                            <Smartphone className="size-3.5" /> Online Transfer
+                                            <Smartphone className="size-3.5 shrink-0" /> Online Transfer
                                         </span>
                                     )}
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-slate-400">Payment Status:</span>
                                     <span className="capitalize font-semibold text-white">
                                         {order.paymentInfo?.status || "pending"}
                                     </span>
                                 </div>
+                                {order.orderStatus === "Cancelled" && order.cancellationReason && (
+                                    <div className="pt-1.5 mt-1.5 border-t border-slate-800/80 text-xs">
+                                        <span className="text-rose-400 font-semibold">Cancellation Reason: </span>
+                                        <span className="text-slate-300 break-words">{order.cancellationReason}</span>
+                                    </div>
+                                )}
                                 {order.paymentInfo?.slipUrl && onPreviewSlip && (
                                     <Button
                                         type="button"
@@ -180,19 +188,19 @@ export const OrderDetailModal = ({
                         </div>
 
                         {/* Price Breakdown */}
-                        <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
+                        <div className="min-w-0 p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
                             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
                                 Order Summary
                             </h4>
                             <div className="text-xs space-y-2 pt-1">
-                                <div className="flex justify-between text-slate-400">
+                                <div className="flex justify-between gap-2 text-slate-400">
                                     <span>Items Subtotal</span>
                                     <span className="font-mono text-slate-200">
                                         {formatPrice(order.itemsPrice || order.totalPrice)}
                                     </span>
                                 </div>
                                 <Separator className="bg-slate-800 my-1" />
-                                <div className="flex justify-between text-sm font-bold text-white pt-1">
+                                <div className="flex justify-between gap-2 text-sm font-bold text-white pt-1">
                                     <span>Grand Total</span>
                                     <span className="font-mono text-blue-400 text-base">
                                         {formatPrice(order.totalPrice)}

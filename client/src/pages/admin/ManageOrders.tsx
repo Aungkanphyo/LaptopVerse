@@ -19,6 +19,9 @@ import type { IAdminOrder, OrderStatus } from "@/types/order.types";
 
 import { getApiErrorMessage } from "@/utils/errorHelpers";
 
+const VALID_PAYMENT_FILTERS = ["all", "succeeded", "pending", "failed"] as const;
+type PaymentStatusFilter = (typeof VALID_PAYMENT_FILTERS)[number];
+
 const ManageOrders = () => {
     // URL Query Search Parameters State
     const [searchParams, setSearchParams] = useSearchParams();
@@ -26,6 +29,12 @@ const ManageOrders = () => {
     const limit = Number(searchParams.get("limit")) || 10;
     const keyword = searchParams.get("keyword") || "";
     const filterStatus = searchParams.get("status") || "all";
+    const rawPaymentStatus = searchParams.get("paymentStatus") || "all";
+    const filterPaymentStatus: PaymentStatusFilter = VALID_PAYMENT_FILTERS.includes(
+        rawPaymentStatus as PaymentStatusFilter
+    )
+        ? (rawPaymentStatus as PaymentStatusFilter)
+        : "all";
 
     // RTK Query Server-side Fetching with Parameters
     const { data, isLoading, isFetching, isError, error } = useGetAllOrdersAdminQuery({
@@ -33,7 +42,7 @@ const ManageOrders = () => {
         limit,
         keyword,
         status: filterStatus,
-        paymentStatus: 'succeeded',
+        paymentStatus: filterPaymentStatus === "all" ? undefined : filterPaymentStatus,
     });
     const [updateOrderStatus, { isLoading: isUpdating }] = useUpdateOrderStatusAdminMutation();
 
@@ -58,6 +67,19 @@ const ManageOrders = () => {
         setSearchParams((prev) => {
             prev.set("status", status);
             prev.set("page", "1"); // If filter change restart from page 1
+            return prev;
+        });
+    };
+
+    const handlePaymentStatusFilter = (e: React.ChangeEvent<HTMLSelectElement>) => {
+        const nextPaymentStatus = e.target.value;
+        setSearchParams((prev) => {
+            if (nextPaymentStatus === "all") {
+                prev.delete("paymentStatus");
+            } else {
+                prev.set("paymentStatus", nextPaymentStatus);
+            }
+            prev.set("page", "1");
             return prev;
         });
     };
@@ -148,6 +170,22 @@ const ManageOrders = () => {
                 </div>
 
                 <div className="flex items-center gap-3 flex-wrap w-full sm:w-auto justify-between sm:justify-end">
+                    {/* Payment Status Filter Selection */}
+                    <div className="flex items-center gap-2 text-xs text-slate-400 font-medium">
+                        <span>Payment</span>
+                        <select
+                            aria-label="Filter by payment status"
+                            value={filterPaymentStatus}
+                            onChange={handlePaymentStatusFilter}
+                            className="h-9 rounded-xl border border-slate-800 bg-slate-950 px-2.5 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                        >
+                            <option value="all">All Payments</option>
+                            <option value="succeeded">Paid</option>
+                            <option value="pending">Pending</option>
+                            <option value="failed">Rejected</option>
+                        </select>
+                    </div>
+
                     {/* Entries Limit Selection */}
                     <div className="flex items-center gap-2 text-xs text-slate-400 font-medium">
                         <span>Show</span>

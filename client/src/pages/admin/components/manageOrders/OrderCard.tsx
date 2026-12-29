@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,8 +12,13 @@ import {
     MapPin,
     Calendar,
     FileText,
+    ShieldCheck,
+    ShieldX,
+    Clock,
+    Banknote,
 } from "lucide-react";
 import { formatPrice } from "@/utils/formatCurrency";
+import { buildTransactionVerificationUrl, isCodOrder } from "@/utils/orderHelpers";
 import type { IAdminOrder } from "@/types/order.types";
 
 interface OrderCardProps {
@@ -50,17 +56,49 @@ const renderOrderStatusBadge = (status: string) => {
     }
 };
 
+const renderPaymentStatusBadge = (paymentStatus?: string, isCOD = false) => {
+    switch (paymentStatus) {
+        case "succeeded":
+            return (
+                <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 flex items-center gap-1">
+                    {isCOD ? <Banknote className="size-3" /> : <ShieldCheck className="size-3" />}
+                    {isCOD ? "COD Confirmed" : "Paid"}
+                </Badge>
+            );
+        case "failed":
+            return (
+                <Badge className="bg-rose-500/10 text-rose-400 border-rose-500/20 flex items-center gap-1">
+                    <ShieldX className="size-3" /> {isCOD ? "COD Rejected" : "Payment Rejected"}
+                </Badge>
+            );
+        default:
+            return (
+                <Badge className="bg-amber-500/10 text-amber-400 border-amber-500/20 flex items-center gap-1">
+                    <Clock className="size-3" /> {isCOD ? "COD Pending" : "Payment Pending"}
+                </Badge>
+            );
+    }
+};
+
 export const OrderCard = memo(({ order, onUpdateStatus, onViewDetails }: OrderCardProps) => {
-    const isFinalized = order.orderStatus === "Delivered" || order.orderStatus === "Cancelled";
+    const isPaymentRejected = order.paymentInfo?.status === "failed";
+    const isFinalized =
+        order.orderStatus === "Delivered" ||
+        order.orderStatus === "Cancelled" ||
+        isPaymentRejected;
+    const isPaymentVerified = order.paymentInfo?.status === "succeeded";
+    const isCOD = isCodOrder(order.paymentInfo?.id);
+    const reviewTransactionUrl = buildTransactionVerificationUrl(order._id, order.paymentInfo?.id);
 
     return (
         <Card className="border-slate-800 bg-slate-900/60 backdrop-blur-md shadow-md overflow-hidden rounded-2xl transition-all hover:border-slate-700">
-            <CardHeader className="bg-slate-950/50 border-b border-slate-800/80 py-3 px-6 flex flex-row items-center justify-between">
-                <div className="flex items-center gap-3 flex-wrap">
+            <CardHeader className="bg-slate-950/50 border-b border-slate-800/80 py-3 px-6 flex flex-row flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 flex-wrap">
                     <span className="font-mono text-xs font-bold text-slate-400">
-                        #{order._id}
+                        {order.orderCode ? `${order.orderCode} · ` : ""}#{order._id}
                     </span>
                     {renderOrderStatusBadge(order.orderStatus)}
+                    {renderPaymentStatusBadge(order.paymentInfo?.status, isCOD)}
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-400">
                     <Calendar className="size-3.5" />
@@ -122,17 +160,41 @@ export const OrderCard = memo(({ order, onUpdateStatus, onViewDetails }: OrderCa
                     </Button>
 
                     {!isFinalized ? (
-                        <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => onUpdateStatus(order)}
-                            className="bg-purple-600 hover:bg-purple-500 text-white rounded-xl gap-1.5 text-xs shadow-md shadow-purple-950/20"
-                        >
-                            <Truck className="size-3.5" /> Update Status
-                        </Button>
+                        isPaymentVerified ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => onUpdateStatus(order)}
+                                className="bg-purple-600 hover:bg-purple-500 text-white rounded-xl gap-1.5 text-xs shadow-md shadow-purple-950/20"
+                            >
+                                <Truck className="size-3.5" /> Update Status
+                            </Button>
+                        ) : (
+                            <Button
+                                asChild
+                                size="sm"
+                                className="bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 shadow-none rounded-xl gap-1.5 text-xs"
+                            >
+                                <Link to={reviewTransactionUrl}>
+                                    {isCOD ? (
+                                        <>
+                                            <Banknote className="size-3.5" /> Confirm COD Order
+                                        </>
+                                    ) : (
+                                        <>
+                                            <ShieldCheck className="size-3.5" /> Verify Payment
+                                        </>
+                                    )}
+                                </Link>
+                            </Button>
+                        )
                     ) : (
                         <div className="text-[11px] text-slate-500 italic text-center md:text-right">
-                            Finalized status
+                            {isPaymentRejected
+                                ? isCOD
+                                    ? "Cancelled (COD Rejected)"
+                                    : "Cancelled (Payment Rejected)"
+                                : "Finalized status"}
                         </div>
                     )}
                 </div>

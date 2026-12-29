@@ -1,11 +1,13 @@
 import { useState, useMemo, useCallback } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
     useGetAllOrdersAdminQuery,
     useVerifyPaymentMutation,
 } from "@/features/orders/orderApiSlice";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CreditCard, AlertCircle } from "lucide-react";
+import { CreditCard, AlertCircle, ArrowLeft, Focus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -16,18 +18,83 @@ import { TransactionCard } from "./components/transactionVerification/Transactio
 import { RejectReasonModal } from "./components/transactionVerification/RejectReasonModal";
 import { SlipImageModal } from "./components/transactionVerification/SlipImageModal";
 import { OrderDetailModal } from "./components/transactionVerification/OrderDetailModal";
-import type { IAdminOrder, PaymentMethodFilter } from "@/types/order.types";
+import type { IAdminOrder, IGetAllOrdersAdminParams, PaymentMethodFilter } from "@/types/order.types";
 import { getApiErrorMessage } from "@/utils/errorHelpers";
 
+const VALID_PAYMENT_METHODS: PaymentMethodFilter[] = ["all", "cod", "online"];
+
 const TransactionVerification = () => {
+    const [searchParams, setSearchParams] = useSearchParams();
+    const focusedOrderId = searchParams.get("orderId")?.trim() || "";
+    const rawPaymentMethod = searchParams.get("paymentMethod") as PaymentMethodFilter | null;
+    const paymentMethod: PaymentMethodFilter =
+        rawPaymentMethod && VALID_PAYMENT_METHODS.includes(rawPaymentMethod)
+            ? rawPaymentMethod
+            : "all";
+
     // State Management
     const [searchTerm, setSearchTerm] = useState("");
     const [filterStatus, setFilterStatus] = useState<FilterStatusType>("pending");
-    const [paymentMethod, setPaymentMethod] = useState<PaymentMethodFilter>("all");
 
-    const { data, isLoading, isFetching, isError, error } = useGetAllOrdersAdminQuery(
-        paymentMethod === "all" ? undefined : { paymentMethod }
+    const clearFocusedOrder = useCallback(() => {
+        setSearchParams(
+            (prev) => {
+                if (!prev.has("orderId")) return prev;
+                const next = new URLSearchParams(prev);
+                next.delete("orderId");
+                return next;
+            },
+            { replace: true }
+        );
+    }, [setSearchParams]);
+
+    const handleSearchChange = useCallback(
+        (value: string) => {
+            if (focusedOrderId) clearFocusedOrder();
+            setSearchTerm(value);
+        },
+        [focusedOrderId, clearFocusedOrder]
     );
+
+    const handleFilterChange = useCallback(
+        (status: FilterStatusType) => {
+            if (focusedOrderId) clearFocusedOrder();
+            setFilterStatus(status);
+        },
+        [focusedOrderId, clearFocusedOrder]
+    );
+
+    const handlePaymentMethodChange = useCallback(
+        (method: PaymentMethodFilter) => {
+            setSearchParams(
+                (prev) => {
+                    const next = new URLSearchParams(prev);
+                    next.delete("orderId");
+                    if (method === "all") {
+                        next.delete("paymentMethod");
+                    } else {
+                        next.set("paymentMethod", method);
+                    }
+                    return next;
+                },
+                { replace: true }
+            );
+        },
+        [setSearchParams]
+    );
+
+    const queryParams = useMemo<IGetAllOrdersAdminParams>(() => {
+        if (focusedOrderId) {
+            return { keyword: focusedOrderId, limit: 1 };
+        }
+        return {
+            ...(filterStatus !== "all" ? { paymentStatus: filterStatus } : {}),
+            ...(paymentMethod !== "all" ? { paymentMethod } : {}),
+            limit: 50,
+        };
+    }, [focusedOrderId, filterStatus, paymentMethod]);
+
+    const { data, isLoading, isFetching, isError, error } = useGetAllOrdersAdminQuery(queryParams);
     const [verifyPayment] = useVerifyPaymentMutation();
 
     // Specific Order Processing Tracker
@@ -43,6 +110,10 @@ const TransactionVerification = () => {
 
     // Memoized Filtering Logic
     const filteredOrders = useMemo(() => {
+        if (focusedOrderId) {
+            return orders.filter((order) => order._id === focusedOrderId);
+        }
+
         const query = searchTerm.toLowerCase().trim();
 
         return orders.filter((order) => {
@@ -56,15 +127,17 @@ const TransactionVerification = () => {
             const userName = order.user?.fullName || order.user?.name || "";
             const userEmail = order.user?.email || "";
             const orderId = order._id || "";
+            const orderCode = order.orderCode || "";
 
             return (
                 txnRef.toLowerCase().includes(query) ||
                 userName.toLowerCase().includes(query) ||
                 userEmail.toLowerCase().includes(query) ||
-                orderId.toLowerCase().includes(query)
+                orderId.toLowerCase().includes(query) ||
+                orderCode.toLowerCase().includes(query)
             );
         });
-    }, [orders, filterStatus, searchTerm]);
+    }, [orders, focusedOrderId, filterStatus, searchTerm]);
 
     // Action Handlers
     const handleApprove = useCallback(
@@ -73,13 +146,16 @@ const TransactionVerification = () => {
                 setVerifyingOrderId(orderId);
                 await verifyPayment({ id: orderId, paymentStatus: "succeeded" }).unwrap();
                 toast.success("Payment verified and approved successfully!");
+                if (focusedOrderId === orderId) {
+                    clearFocusedOrder();
+                }
             } catch (err: unknown) {
                 toast.error(getApiErrorMessage(err, "Something went wrong. Please try again."));
             } finally {
                 setVerifyingOrderId(null);
             }
         },
-        [verifyPayment]
+        [verifyPayment, focusedOrderId, clearFocusedOrder]
     );
 
     const handleRejectSubmit = useCallback(async () => {
@@ -91,10 +167,12 @@ const TransactionVerification = () => {
             return;
         }
 
+        const rejectedOrderId = selectedOrderForReject._id;
+
         try {
-            setVerifyingOrderId(selectedOrderForReject._id);
+            setVerifyingOrderId(rejectedOrderId);
             await verifyPayment({
-                id: selectedOrderForReject._id,
+                id: rejectedOrderId,
                 paymentStatus: "failed",
                 rejectionReason: cleanReason,
             }).unwrap();
@@ -102,12 +180,15 @@ const TransactionVerification = () => {
             toast.success("Payment rejected and notification sent to user.");
             setSelectedOrderForReject(null);
             setRejectionReason("");
+            if (focusedOrderId === rejectedOrderId) {
+                clearFocusedOrder();
+            }
         } catch (err: unknown) {
             toast.error(getApiErrorMessage(err, "Something went wrong. Please try again."));
         } finally {
             setVerifyingOrderId(null);
         }
-    }, [selectedOrderForReject, rejectionReason, verifyPayment]);
+    }, [selectedOrderForReject, rejectionReason, verifyPayment, focusedOrderId, clearFocusedOrder]);
 
     const handleCloseRejectModal = useCallback(() => {
         if (verifyingOrderId) return; // Prevent closing while API call is pending
@@ -136,6 +217,10 @@ const TransactionVerification = () => {
         );
     }
 
+    const focusedOrder = focusedOrderId
+        ? filteredOrders.find((order) => order._id === focusedOrderId)
+        : undefined;
+
     return (
         <div className="space-y-8 p-6 text-slate-100 max-w-7xl mx-auto">
             <div>
@@ -147,12 +232,48 @@ const TransactionVerification = () => {
 
             <TransactionFilterHeader
                 searchTerm={searchTerm}
-                onSearchChange={setSearchTerm}
+                onSearchChange={handleSearchChange}
                 filterStatus={filterStatus}
-                onFilterChange={setFilterStatus}
+                onFilterChange={handleFilterChange}
                 paymentMethod={paymentMethod}
-                onPaymentMethodChange={setPaymentMethod}
+                onPaymentMethodChange={handlePaymentMethodChange}
             />
+
+            {focusedOrderId && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-200">
+                    <div className="flex items-center gap-2.5 text-xs sm:text-sm min-w-0">
+                        <Focus className="size-4 text-amber-400 shrink-0" />
+                        <span className="truncate">
+                            Focused on selected order{" "}
+                            <span className="font-mono font-bold text-white">
+                                {focusedOrder?.orderCode || `#${focusedOrderId}`}
+                            </span>{" "}
+                            from Manage Orders
+                        </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="border-amber-500/30 bg-slate-950/60 text-slate-200 hover:bg-slate-900 hover:text-white rounded-xl gap-1.5 text-xs"
+                        >
+                            <Link to="/admin/orders">
+                                <ArrowLeft className="size-3.5" /> Back to Orders
+                            </Link>
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={clearFocusedOrder}
+                            className="text-amber-300 hover:text-white hover:bg-amber-500/20 rounded-xl gap-1.5 text-xs"
+                        >
+                            <X className="size-3.5" /> Show All Transactions
+                        </Button>
+                    </div>
+                </div>
+            )}
 
             {isFetching ? (
                 <div className="space-y-4">
@@ -163,7 +284,24 @@ const TransactionVerification = () => {
                 <Card className="p-12 text-center text-slate-400 bg-slate-900/40 border-slate-800 rounded-2xl">
                     <CreditCard className="size-12 mx-auto mb-3 text-slate-600" />
                     <p className="text-lg font-semibold text-slate-200">No transactions found</p>
-                    <p className="text-sm text-slate-400 mt-1">There are no orders matching your selected filters.</p>
+                    <p className="text-sm text-slate-400 mt-1">
+                        {focusedOrderId
+                            ? "The selected order could not be found."
+                            : "There are no orders matching your selected filters."}
+                    </p>
+                    {focusedOrderId && (
+                        <div className="mt-4">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={clearFocusedOrder}
+                                className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 rounded-xl text-xs"
+                            >
+                                Show All Transactions
+                            </Button>
+                        </div>
+                    )}
                 </Card>
             ) : (
                 <div className="space-y-4">
@@ -172,6 +310,7 @@ const TransactionVerification = () => {
                             key={order._id}
                             order={order}
                             isVerifying={verifyingOrderId === order._id}
+                            isHighlighted={order._id === focusedOrderId}
                             onApprove={handleApprove}
                             onRejectClick={setSelectedOrderForReject}
                             onPreviewSlip={setPreviewSlipUrl}
