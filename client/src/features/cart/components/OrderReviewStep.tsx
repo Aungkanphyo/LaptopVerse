@@ -242,10 +242,6 @@ export const OrderReviewStep = ({
                         {formatPrice(itemsPrice)}
                     </span>
                 </div>
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span>Delivery Fee</span>
-                    <span className="text-emerald-400 font-semibold">Included</span>
-                </div>
                 <div className="border-t border-slate-800/80 pt-3 flex items-center justify-between">
                     <span className="font-bold text-white text-sm">
                         {paymentMethod === "cod" ? "Total Payable on Delivery" : "Total Amount"}
