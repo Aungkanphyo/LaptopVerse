@@ -1,20 +1,30 @@
+import { format } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { 
-    Package, 
-    User, 
-    MapPin, 
-    CreditCard, 
-    Phone, 
+import {
+    Package,
+    User,
+    MapPin,
+    CreditCard,
+    Phone,
     Mail,
-    Banknote, 
+    Banknote,
     Smartphone,
-    ExternalLink
+    ExternalLink,
+    CheckCircle2,
+    Clock,
+    Truck,
 } from "lucide-react";
 import { formatPrice } from "@/utils/formatCurrency";
-import { isCodOrder } from "@/utils/orderHelpers";
+import {
+    formatAdminOrderCode,
+    getEffectiveSettlementStatus,
+    getPaymentStatusLabel,
+    getSettlementMethodLabel,
+    isCodOrder,
+} from "@/utils/orderHelpers";
 import type { IAdminOrder } from "@/types/order.types";
 
 interface OrderDetailModalProps {
@@ -23,6 +33,13 @@ interface OrderDetailModalProps {
     onClose: () => void;
     onPreviewSlip?: (slipUrl: string) => void;
 }
+
+const formatReadableDateTime = (value?: string): string => {
+    if (!value) return "N/A";
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return value;
+    return format(parsed, "MMM d, yyyy · h:mm a");
+};
 
 export const OrderDetailModal = ({
     order,
@@ -33,6 +50,12 @@ export const OrderDetailModal = ({
     if (!order) return null;
 
     const isCOD = isCodOrder(order.paymentInfo?.id);
+    const displayOrderCode = formatAdminOrderCode(order.orderCode, order._id);
+    const effectiveSettlement = getEffectiveSettlementStatus(order);
+    const settlementLabel = getSettlementMethodLabel(order);
+    const settledAt =
+        order.settlementInfo?.receivedAt ||
+        (effectiveSettlement === "received" ? order.paidAt || order.deliveredAt : undefined);
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -43,8 +66,12 @@ export const OrderDetailModal = ({
                         <DialogTitle className="text-xl font-bold text-white flex items-center gap-2">
                             <Package className="size-5 text-blue-400 shrink-0" /> Order Details
                         </DialogTitle>
-                        <p className="text-xs font-mono text-slate-400 mt-1 break-all">
-                            ID: #{order._id}
+                        <p className="text-xs font-mono text-slate-300 mt-1">
+                            Order Number: <span className="font-bold text-white">{displayOrderCode}</span>
+                            {" · "}
+                            <span className="font-sans text-slate-400">
+                                Placed {formatReadableDateTime(order.createdAt)}
+                            </span>
                         </p>
                     </div>
                     <Badge
@@ -52,10 +79,10 @@ export const OrderDetailModal = ({
                             order.orderStatus === "Delivered"
                                 ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
                                 : order.orderStatus === "Shipped"
-                                ? "bg-purple-500/10 text-purple-400 border-purple-500/20"
-                                : order.orderStatus === "Cancelled"
-                                ? "bg-rose-500/10 text-rose-400 border-rose-500/20"
-                                : "bg-blue-500/10 text-blue-400 border-blue-500/20"
+                                  ? "bg-purple-500/10 text-purple-400 border-purple-500/20"
+                                  : order.orderStatus === "Cancelled"
+                                    ? "bg-rose-500/10 text-rose-400 border-rose-500/20"
+                                    : "bg-blue-500/10 text-blue-400 border-blue-500/20"
                         }`}
                     >
                         {order.orderStatus}
@@ -68,17 +95,19 @@ export const OrderDetailModal = ({
                         {/* Customer Info */}
                         <div className="min-w-0 p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
                             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                                <User className="size-3.5 text-blue-400 shrink-0" /> Customer Information
+                                <User className="size-3.5 text-blue-400 shrink-0" /> Customer
                             </h4>
                             <div className="text-sm space-y-1">
                                 <p className="font-bold text-white break-words">
                                     {order.user?.fullName || order.user?.name || "Customer"}
                                 </p>
-                                <p className="text-slate-400 text-xs flex items-center gap-1.5 break-all">
-                                    <Mail className="size-3.5 shrink-0" /> {order.user?.email || "N/A"}
+                                <p className="text-slate-300 text-xs flex items-center gap-1.5">
+                                    <Phone className="size-3.5 text-slate-500 shrink-0" />{" "}
+                                    {order.shippingInfo?.phoneNo || "N/A"}
                                 </p>
-                                <p className="text-slate-400 text-xs flex items-center gap-1.5">
-                                    <Phone className="size-3.5 shrink-0" /> {order.shippingInfo?.phoneNo || "N/A"}
+                                <p className="text-slate-400 text-xs flex items-center gap-1.5 break-all">
+                                    <Mail className="size-3.5 text-slate-500 shrink-0" />{" "}
+                                    {order.user?.email || "N/A"}
                                 </p>
                             </div>
                         </div>
@@ -86,14 +115,30 @@ export const OrderDetailModal = ({
                         {/* Delivery Address */}
                         <div className="min-w-0 p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
                             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                                <MapPin className="size-3.5 text-amber-400 shrink-0" /> Shipping Address
+                                <MapPin className="size-3.5 text-amber-400 shrink-0" /> Delivery Address
                             </h4>
                             <div className="text-xs text-slate-300 space-y-1 break-words">
                                 <p className="font-medium text-white">{order.shippingInfo?.address}</p>
                                 <p className="text-slate-400">
-                                    {order.shippingInfo?.city}, {order.shippingInfo?.postalCode}
+                                    {order.shippingInfo?.city}
+                                    {order.shippingInfo?.postalCode
+                                        ? `, ${order.shippingInfo.postalCode}`
+                                        : ""}
                                 </p>
                                 <p className="text-slate-400">{order.shippingInfo?.country}</p>
+                                {order.trackingInfo?.courierName && (
+                                    <div className="pt-1.5 mt-1.5 border-t border-slate-800/80 flex flex-wrap items-center gap-1.5 text-purple-300">
+                                        <Truck className="size-3.5 shrink-0" />
+                                        <span className="font-semibold">
+                                            {order.trackingInfo.courierName}
+                                        </span>
+                                        {order.trackingInfo.trackingNumber && (
+                                            <span className="font-mono text-slate-300">
+                                                · #{order.trackingInfo.trackingNumber}
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -101,7 +146,8 @@ export const OrderDetailModal = ({
                     {/* Order Items Table */}
                     <div className="min-w-0 space-y-3">
                         <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                            <Package className="size-3.5 text-emerald-400 shrink-0" /> Ordered Items ({order.orderItems?.length || 0})
+                            <Package className="size-3.5 text-emerald-400 shrink-0" /> Ordered Items (
+                            {order.orderItems?.length || 0})
                         </h4>
 
                         <div className="rounded-xl border border-slate-800 overflow-hidden bg-slate-950/40">
@@ -122,7 +168,7 @@ export const OrderDetailModal = ({
                                                     {item.name}
                                                 </p>
                                                 <p className="text-xs text-slate-400">
-                                                    Unit Price: {formatPrice(item.price)}
+                                                    Price each: {formatPrice(item.price)}
                                                 </p>
                                             </div>
                                         </div>
@@ -146,7 +192,7 @@ export const OrderDetailModal = ({
                         {/* Payment Info */}
                         <div className="min-w-0 p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
                             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                                <CreditCard className="size-3.5 text-cyan-400 shrink-0" /> Payment Details
+                                <CreditCard className="size-3.5 text-cyan-400 shrink-0" /> Payment Info
                             </h4>
                             <div className="text-xs space-y-1.5">
                                 <div className="flex flex-wrap items-center gap-2">
@@ -162,15 +208,62 @@ export const OrderDetailModal = ({
                                     )}
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <span className="text-slate-400">Payment Status:</span>
-                                    <span className="capitalize font-semibold text-white">
-                                        {order.paymentInfo?.status || "pending"}
+                                    <span className="text-slate-400">Approval:</span>
+                                    <span className="font-semibold text-white">
+                                        {getPaymentStatusLabel(order.paymentInfo?.status, isCOD)}
                                     </span>
                                 </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-slate-400">How Paid:</span>
+                                    <span className="font-medium text-slate-200">{settlementLabel}</span>
+                                </div>
+                                {order.paymentInfo?.status === "succeeded" &&
+                                    order.orderStatus !== "Cancelled" && (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="text-slate-400">Money Status:</span>
+                                            {effectiveSettlement === "received" ? (
+                                                <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+                                                    <CheckCircle2 className="size-3.5 shrink-0" />
+                                                    Money Received
+                                                </span>
+                                            ) : (
+                                                <span className="inline-flex items-center gap-1 text-amber-400 font-semibold">
+                                                    <Clock className="size-3.5 shrink-0" />
+                                                    Waiting for COD Cash
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
+                                {effectiveSettlement === "received" && settledAt && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-slate-400">Cash Received On:</span>
+                                        <span className="text-slate-200">
+                                            {formatReadableDateTime(settledAt)}
+                                        </span>
+                                    </div>
+                                )}
+                                {order.settlementInfo?.reference && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-slate-400">Reference:</span>
+                                        <span className="font-mono text-slate-200 break-all">
+                                            {order.settlementInfo.reference}
+                                        </span>
+                                    </div>
+                                )}
+                                {order.settlementInfo?.note && (
+                                    <div className="text-xs text-slate-300">
+                                        <span className="text-slate-400">Note: </span>
+                                        <span className="break-words">{order.settlementInfo.note}</span>
+                                    </div>
+                                )}
                                 {order.orderStatus === "Cancelled" && order.cancellationReason && (
                                     <div className="pt-1.5 mt-1.5 border-t border-slate-800/80 text-xs">
-                                        <span className="text-rose-400 font-semibold">Cancellation Reason: </span>
-                                        <span className="text-slate-300 break-words">{order.cancellationReason}</span>
+                                        <span className="text-rose-400 font-semibold">
+                                            Cancellation Reason:{" "}
+                                        </span>
+                                        <span className="text-slate-300 break-words">
+                                            {order.cancellationReason}
+                                        </span>
                                     </div>
                                 )}
                                 {order.paymentInfo?.slipUrl && onPreviewSlip && (
@@ -179,7 +272,7 @@ export const OrderDetailModal = ({
                                         variant="outline"
                                         size="sm"
                                         onClick={() => onPreviewSlip(order.paymentInfo!.slipUrl!)}
-                                        className="mt-2 text-xs border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 gap-1.5 rounded-lg"
+                                        className="mt-2 text-xs border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 gap-1.5 rounded-lg cursor-pointer"
                                     >
                                         <ExternalLink className="size-3.5" /> View Payment Slip
                                     </Button>
@@ -190,7 +283,7 @@ export const OrderDetailModal = ({
                         {/* Price Breakdown */}
                         <div className="min-w-0 p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
                             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                                Order Summary
+                                Price Summary
                             </h4>
                             <div className="text-xs space-y-2 pt-1">
                                 <div className="flex justify-between gap-2 text-slate-400">
@@ -201,7 +294,7 @@ export const OrderDetailModal = ({
                                 </div>
                                 <Separator className="bg-slate-800 my-1" />
                                 <div className="flex justify-between gap-2 text-sm font-bold text-white pt-1">
-                                    <span>Grand Total</span>
+                                    <span>Total</span>
                                     <span className="font-mono text-blue-400 text-base">
                                         {formatPrice(order.totalPrice)}
                                     </span>

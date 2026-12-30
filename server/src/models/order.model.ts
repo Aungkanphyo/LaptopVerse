@@ -4,6 +4,28 @@ export type OrderStatus = 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
 export type PaymentStatus = 'pending' | 'succeeded' | 'failed';
 export const PAYMENT_STATUSES: readonly PaymentStatus[] = ['pending', 'succeeded', 'failed'];
 
+export type SettlementMethod = 'online' | 'cod_upfront' | 'cod_deferred';
+export const SETTLEMENT_METHODS: readonly SettlementMethod[] = [
+    'online',
+    'cod_upfront',
+    'cod_deferred',
+];
+
+export type SettlementStatus = 'pending' | 'received' | 'cancelled';
+export const SETTLEMENT_STATUSES: readonly SettlementStatus[] = [
+    'pending',
+    'received',
+    'cancelled',
+];
+
+export interface ISettlementInfo {
+    method?: SettlementMethod;
+    status: SettlementStatus;
+    receivedAt?: Date;
+    reference?: string;
+    note?: string;
+}
+
 export interface IOrderUser {
     _id?: mongoose.Types.ObjectId;
     fullName: string;
@@ -41,6 +63,7 @@ export interface IOrder<TUser = mongoose.Types.ObjectId> {
     };
 
     paidAt?: Date; // Date when payment was successful
+    settlementInfo?: ISettlementInfo;
 
     itemsPrice: number; // Sum of all orderItems prices
     totalPrice: number; // Grand total (itemsPrice + tax + shipping)
@@ -121,6 +144,19 @@ const orderSchema = new Schema<IOrder>({
     },
 
     paidAt: { type: Date },
+    settlementInfo: {
+        method: {
+            type: String,
+            enum: SETTLEMENT_METHODS,
+        },
+        status: {
+            type: String,
+            enum: SETTLEMENT_STATUSES,
+        },
+        receivedAt: { type: Date },
+        reference: { type: String, trim: true },
+        note: { type: String, trim: true },
+    },
 
     itemsPrice: { 
         type: Number, 
@@ -159,6 +195,8 @@ orderSchema.index({ orderStatus: 1, createdAt: -1 });
 orderSchema.index({ createdAt: -1 });
 // To separate "Manage Orders" and "Transactions" based on payment status
 orderSchema.index({ "paymentInfo.status": 1, createdAt: -1 });
+// Fast filtering and reconciliation of cash received vs pending COD settlements
+orderSchema.index({ "settlementInfo.status": 1, createdAt: -1 });
 // OPTIMIZATION: Sparse Index – Reduces index size by excluding documents that do not yet have a tracking number
 orderSchema.index({ "trackingInfo.trackingNumber": 1 }, { sparse: true });
 // OPTIMIZATION: To enable Quick Search using the phone number in the Admin Keyword Search.

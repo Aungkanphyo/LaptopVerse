@@ -1,5 +1,12 @@
 import mongoose from "mongoose";
-import Order, { IOrder, IPopulatedOrder, OrderStatus, PAYMENT_STATUSES, PaymentStatus } from "../models/order.model";
+import Order, {
+    IOrder,
+    IPopulatedOrder,
+    OrderStatus,
+    PAYMENT_STATUSES,
+    PaymentStatus,
+    SettlementMethod,
+} from "../models/order.model";
 import Product from "../models/product.model";
 import { AppError } from "../utils/error.utils";
 import { withTransaction } from "../utils/transaction.util";
@@ -9,6 +16,14 @@ import { getPaymentApprovedTemplate, getPaymentRejectedTemplate } from "../utils
 import { getIO, type StockUpdatePayload } from "../config/socket.config";
 import { logger } from "../utils/logger";
 import Counter from "../models/counter.model";
+import {
+    buildSettlementStatusMatch,
+    getEffectiveSettlementStatus,
+    IS_CASH_RECEIVED_EXPR,
+    IS_CONFIRMED_ORDER_EXPR,
+    IS_PENDING_SETTLEMENT_EXPR,
+    isCodPaymentId,
+} from "../utils/settlement.utils";
 
 // Helper function
 const generateOrderCode = async (session?: mongoose.ClientSession): Promise<string> => {
@@ -75,13 +90,31 @@ export interface IAdminOrderQueryParams {
     keyword?: string;
     paymentStatus?: string;
     paymentMethod?: string;
+    settlementStatus?: string;
+    startDate?: string;
+    endDate?: string;
 }
+
+export type CodSettlementInputType = Extract<SettlementMethod, 'cod_upfront' | 'cod_deferred'>;
 
 export interface IUpdateOrderStatusInput {
     status: OrderStatus;
     courierName?: string;
     trackingNumber?: string;
     cancellationReason?: string;
+    codSettlementType?: CodSettlementInputType;
+    settlementReference?: string;
+    settlementNote?: string;
+}
+
+export interface ISettleCodInput {
+    reference?: string;
+    note?: string;
+    receivedAt?: string;
+}
+
+export interface IBulkSettleCodInput extends ISettleCodInput {
+    orderIds: string[];
 }
 
 export type EmailNotificationStatus = 'sent' | 'no_email' | 'failed';
@@ -441,6 +474,7 @@ export const createOrderService = async (orderData: ICreateOrderInput, userId?: 
                     shippingInfo: sanitizedShippingInfo,
                     orderItems: sanitizedOrderItems,
                     paymentInfo: sanitizedPaymentInfo,
+                    settlementInfo: { status: 'pending' },
                     itemsPrice: calculatedItemsPrice,
                     totalPrice: finalTotalPrice,
                     user: userId ? new mongoose.Types.ObjectId(userId) : undefined,
@@ -519,6 +553,44 @@ export const getUserOrdersService = async (userId: string): Promise<IOrder[]> =>
     return await Order.find({ user: userId }).sort({ createdAt: -1 }).lean();
 };
 
+const DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+const parseAdminDateFilter = (
+    rawValue: string,
+    fieldName: 'startDate' | 'endDate',
+    boundary: 'start' | 'end'
+): Date => {
+    const trimmed = rawValue.trim();
+    const dateOnlyMatch = DATE_ONLY_REGEX.exec(trimmed);
+
+    if (dateOnlyMatch) {
+        const year = Number(dateOnlyMatch[1]);
+        const month = Number(dateOnlyMatch[2]);
+        const day = Number(dateOnlyMatch[3]);
+        const candidate =
+            boundary === 'start'
+                ? new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0))
+                : new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999));
+
+        if (
+            candidate.getUTCFullYear() !== year ||
+            candidate.getUTCMonth() !== month - 1 ||
+            candidate.getUTCDate() !== day
+        ) {
+            throw new AppError(`Invalid ${fieldName} date format`, 400);
+        }
+
+        return candidate;
+    }
+
+    const parsed = new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) {
+        throw new AppError(`Invalid ${fieldName} date format`, 400);
+    }
+
+    return parsed;
+};
+
 /**
  * @desc Get Paginated & Filtered Orders for Admin Management
  */
@@ -532,8 +604,12 @@ export const getAllOrdersAdminService = async (params: IAdminOrderQueryParams) =
     const status = typeof params.status === 'string' ? params.status.trim() : undefined;
     const paymentStatus = typeof params.paymentStatus === 'string' ? params.paymentStatus.trim() : undefined;
     const paymentMethod = typeof params.paymentMethod === 'string' ? params.paymentMethod.trim().toLowerCase() : undefined;
+    const settlementStatus = typeof params.settlementStatus === 'string' ? params.settlementStatus.trim().toLowerCase() : undefined;
+    const startDateRaw = typeof params.startDate === 'string' ? params.startDate.trim() : undefined;
+    const endDateRaw = typeof params.endDate === 'string' ? params.endDate.trim() : undefined;
     const keyword = (typeof params.keyword === 'string' ? params.keyword : '').trim().slice(0, 100);
     const matchStage: Record<string, any> = {};
+    const andConditions: Record<string, any>[] = [];
 
     if (paymentStatus && paymentStatus !== 'all') {
         if (!PAYMENT_STATUSES.includes(paymentStatus as PaymentStatus)) {
@@ -559,6 +635,31 @@ export const getAllOrdersAdminService = async (params: IAdminOrderQueryParams) =
         matchStage.orderStatus = status;
     }
 
+    if (settlementStatus && settlementStatus !== 'all') {
+        if (settlementStatus !== 'received' && settlementStatus !== 'pending') {
+            throw new AppError('Invalid settlementStatus filter', 400);
+        }
+        andConditions.push(buildSettlementStatusMatch(settlementStatus));
+    }
+
+    if (startDateRaw || endDateRaw) {
+        const createdAtFilter: Record<string, Date> = {};
+        if (startDateRaw) {
+            createdAtFilter.$gte = parseAdminDateFilter(startDateRaw, 'startDate', 'start');
+        }
+        if (endDateRaw) {
+            createdAtFilter.$lte = parseAdminDateFilter(endDateRaw, 'endDate', 'end');
+        }
+        if (
+            createdAtFilter.$gte &&
+            createdAtFilter.$lte &&
+            createdAtFilter.$gte > createdAtFilter.$lte
+        ) {
+            throw new AppError('startDate cannot be after endDate', 400);
+        }
+        matchStage.createdAt = createdAtFilter;
+    }
+
     if (keyword) {
         const escapedKeyword = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const keywordRegex = new RegExp(escapedKeyword, 'i');
@@ -568,6 +669,8 @@ export const getAllOrdersAdminService = async (params: IAdminOrderQueryParams) =
 
         const searchConditions: any[] = [
             { orderCode: keywordRegex },
+            { 'paymentInfo.id': keywordRegex },
+            { 'trackingInfo.courierName': keywordRegex },
             { 'trackingInfo.trackingNumber': keywordRegex },
             { 'shippingInfo.phoneNo': keywordRegex },
             { 'shippingInfo.city': keywordRegex },
@@ -587,7 +690,11 @@ export const getAllOrdersAdminService = async (params: IAdminOrderQueryParams) =
             }
         }
 
-        matchStage.$or = searchConditions;
+        andConditions.push({ $or: searchConditions });
+    }
+
+    if (andConditions.length > 0) {
+        matchStage.$and = andConditions;
     }
 
     // Fetches countDocuments, find, and aggregate in a single MongoDB $facet query instead of multiple requests
@@ -596,7 +703,43 @@ export const getAllOrdersAdminService = async (params: IAdminOrderQueryParams) =
         {
             $facet: {
                 metadata: [
-                    { $group: { _id: null, totalOrders: { $sum: 1 }, totalSum: { $sum: "$totalPrice" } } }
+                    {
+                        $group: {
+                            _id: null,
+                            totalOrders: { $sum: 1 },
+                            totalSum: { $sum: "$totalPrice" },
+                            confirmedAmount: {
+                                $sum: {
+                                    $cond: [IS_CONFIRMED_ORDER_EXPR, "$totalPrice", 0],
+                                },
+                            },
+                            confirmedCount: {
+                                $sum: {
+                                    $cond: [IS_CONFIRMED_ORDER_EXPR, 1, 0],
+                                },
+                            },
+                            receivedAmount: {
+                                $sum: {
+                                    $cond: [IS_CASH_RECEIVED_EXPR, "$totalPrice", 0],
+                                },
+                            },
+                            receivedCount: {
+                                $sum: {
+                                    $cond: [IS_CASH_RECEIVED_EXPR, 1, 0],
+                                },
+                            },
+                            pendingCodAmount: {
+                                $sum: {
+                                    $cond: [IS_PENDING_SETTLEMENT_EXPR, "$totalPrice", 0],
+                                },
+                            },
+                            pendingCodCount: {
+                                $sum: {
+                                    $cond: [IS_PENDING_SETTLEMENT_EXPR, 1, 0],
+                                },
+                            },
+                        },
+                    }
                 ],
                 orders: [
                     { $sort: { createdAt: -1 } }, { $skip: skip },
@@ -622,11 +765,26 @@ export const getAllOrdersAdminService = async (params: IAdminOrderQueryParams) =
     ]);
 
     const facetData = aggregationResult[0];
-    const metadata = facetData.metadata[0] || { totalOrders: 0, totalSum: 0 };
+    const metadata = facetData.metadata[0] || {
+        totalOrders: 0,
+        totalSum: 0,
+        confirmedAmount: 0,
+        confirmedCount: 0,
+        receivedAmount: 0,
+        receivedCount: 0,
+        pendingCodAmount: 0,
+        pendingCodCount: 0,
+    };
     const orders = facetData.orders;
 
     const totalOrders = metadata.totalOrders;
     const totalAmount = metadata.totalSum;
+    const confirmedAmount = metadata.confirmedAmount ?? 0;
+    const confirmedCount = metadata.confirmedCount ?? 0;
+    const receivedAmount = metadata.receivedAmount ?? 0;
+    const receivedCount = metadata.receivedCount ?? 0;
+    const pendingCodAmount = metadata.pendingCodAmount ?? 0;
+    const pendingCodCount = metadata.pendingCodCount ?? 0;
     const totalPages = Math.ceil(totalOrders / limit) || 1;
 
     return {
@@ -637,6 +795,12 @@ export const getAllOrdersAdminService = async (params: IAdminOrderQueryParams) =
         page,
         limit,
         totalAmount,
+        confirmedAmount,
+        confirmedCount,
+        receivedAmount,
+        receivedCount,
+        pendingCodAmount,
+        pendingCodCount,
     };
 };
 
@@ -664,6 +828,36 @@ export const updateOrderStatusAdminService = async (
     const normalizedCourierName = normalizeOptionalString(updateData.courierName, 'courierName');
     const normalizedTrackingNumber = normalizeOptionalString(updateData.trackingNumber, 'trackingNumber');
     const normalizedCancellationReason = normalizeOptionalString(updateData.cancellationReason, 'cancellationReason');
+    const normalizedSettlementReference = normalizeOptionalString(
+        updateData.settlementReference,
+        'settlementReference'
+    );
+    const normalizedSettlementNote = normalizeOptionalString(
+        updateData.settlementNote,
+        'settlementNote'
+    );
+
+    if (
+        updateData.codSettlementType !== undefined &&
+        updateData.codSettlementType !== 'cod_upfront' &&
+        updateData.codSettlementType !== 'cod_deferred'
+    ) {
+        throw new AppError('Invalid codSettlementType value', 400);
+    }
+
+    if (normalizedSettlementReference && normalizedSettlementReference.length > MAX_PAYMENT_ID_LENGTH) {
+        throw new AppError(
+            `settlementReference cannot exceed ${MAX_PAYMENT_ID_LENGTH} characters`,
+            400
+        );
+    }
+
+    if (normalizedSettlementNote && normalizedSettlementNote.length > MAX_REJECTION_REASON_LENGTH) {
+        throw new AppError(
+            `settlementNote cannot exceed ${MAX_REJECTION_REASON_LENGTH} characters`,
+            400
+        );
+    }
 
     const { order: updatedOrder, restoredProductIds } = await withTransaction(async (session) => {
         const order = await Order.findById(orderId).session(session);
@@ -696,10 +890,17 @@ export const updateOrderStatusAdminService = async (
         }
 
         let productIdsToEmit: string[] = [];
+        const isCod = isCodPaymentId(order.paymentInfo?.id);
 
         if (status === 'Cancelled') {
             productIdsToEmit = await restoreOrderStockInSession(orderId, order.orderItems, session);
             order.cancellationReason = normalizedCancellationReason || 'Cancelled by Admin';
+            order.settlementInfo = {
+                ...(order.settlementInfo?.method ? { method: order.settlementInfo.method } : {}),
+                status: 'cancelled',
+                ...(order.settlementInfo?.reference ? { reference: order.settlementInfo.reference } : {}),
+                ...(order.settlementInfo?.note ? { note: order.settlementInfo.note } : {}),
+            };
         }
 
         if (status === 'Shipped') {
@@ -711,10 +912,39 @@ export const updateOrderStatusAdminService = async (
                 ...(courierName ? { courierName } : {}),
                 ...(trackingNumber ? { trackingNumber } : {}),
             };
+
+            if (isCod) {
+                const codType = updateData.codSettlementType ?? 'cod_deferred';
+                if (codType === 'cod_upfront') {
+                    const now = new Date();
+                    order.settlementInfo = {
+                        method: 'cod_upfront',
+                        status: 'received',
+                        receivedAt: now,
+                        ...(normalizedSettlementReference
+                            ? { reference: normalizedSettlementReference }
+                            : {}),
+                        ...(normalizedSettlementNote ? { note: normalizedSettlementNote } : {}),
+                    };
+                    order.paidAt = order.paidAt || now;
+                } else if (order.settlementInfo?.status !== 'received') {
+                    order.settlementInfo = {
+                        method: 'cod_deferred',
+                        status: 'pending',
+                    };
+                }
+            }
         }
 
         if (status === 'Delivered') {
             order.deliveredAt = new Date();
+            // Ensure COD orders keep an explicit settlement status even if shipped before this feature existed
+            if (isCod && !order.settlementInfo?.status) {
+                order.settlementInfo = {
+                    method: 'cod_deferred',
+                    status: 'pending',
+                };
+            }
         }
 
         order.orderStatus = status;
@@ -783,16 +1013,33 @@ export const verifyPaymentService = async (
             }
 
             let productIdsToEmit: string[] = [];
+            const isCod = isCodPaymentId(order.paymentInfo?.id);
             order.paymentInfo.status = paymentStatus;
 
             if (paymentStatus === 'succeeded') {
-                order.paidAt = new Date();
+                if (isCod) {
+                    // COD approval authorizes shipping; cash is only received upon upfront advance or courier payout
+                    order.settlementInfo = {
+                        status: 'pending',
+                    };
+                } else {
+                    const now = new Date();
+                    order.paidAt = now;
+                    order.settlementInfo = {
+                        method: 'online',
+                        status: 'received',
+                        receivedAt: now,
+                    };
+                }
             } else {
                 // Rejection cancels the order and restores deducted stock atomically
                 productIdsToEmit = await restoreOrderStockInSession(orderId, order.orderItems, session);
                 order.orderStatus = 'Cancelled';
                 order.cancellationReason =
                     normalizedRejectionReason || 'Rejected during transaction verification';
+                order.settlementInfo = {
+                    status: 'cancelled',
+                };
             }
 
             await order.save({ session });
@@ -848,4 +1095,206 @@ export const verifyPaymentService = async (
         order: updatedOrder as unknown as IPopulatedOrder,
         emailStatus,
     };
+};
+
+const MAX_BULK_SETTLE_BATCH = 100;
+
+const parseSettlementPayload = (input?: ISettleCodInput) => {
+    if (input !== undefined && input !== null && !isPlainObject(input)) {
+        throw new AppError('Invalid settlement payload', 400);
+    }
+
+    const raw = isPlainObject(input) ? input : {};
+    const reference = normalizeOptionalString(raw.reference, 'reference');
+    const note = normalizeOptionalString(raw.note, 'note');
+    const receivedAtRaw = normalizeOptionalString(raw.receivedAt, 'receivedAt');
+
+    if (reference && (reference.length > MAX_PAYMENT_ID_LENGTH || CONTROL_CHAR_REGEX.test(reference))) {
+        throw new AppError(
+            `reference cannot exceed ${MAX_PAYMENT_ID_LENGTH} characters without control characters`,
+            400
+        );
+    }
+
+    if (note && note.length > MAX_REJECTION_REASON_LENGTH) {
+        throw new AppError(`note cannot exceed ${MAX_REJECTION_REASON_LENGTH} characters`, 400);
+    }
+
+    let receivedAt = new Date();
+    if (receivedAtRaw) {
+        const parsed = parseAdminDateFilter(receivedAtRaw, 'startDate', 'start');
+        // Keep current time-of-day if caller passed a date-only string
+        if (DATE_ONLY_REGEX.test(receivedAtRaw)) {
+            receivedAt = new Date(`${receivedAtRaw}T12:00:00.000Z`);
+        } else {
+            receivedAt = parsed;
+        }
+    }
+
+    return { reference, note, receivedAt };
+};
+
+/**
+ * @desc Mark Cash Received for a single Confirmed COD Order
+ */
+export const settleCodOrderService = async (
+    orderId: string,
+    payload?: ISettleCodInput
+): Promise<IOrder> => {
+    if (!orderId || !mongoose.Types.ObjectId.isValid(orderId)) {
+        throw new AppError('Invalid order ID format', 400);
+    }
+
+    const { reference, note, receivedAt } = parseSettlementPayload(payload);
+
+    return await withTransaction(async (session) => {
+        const order = await Order.findById(orderId).session(session);
+        if (!order) {
+            throw new AppError('Order not found with this ID', 404);
+        }
+
+        if (!isCodPaymentId(order.paymentInfo?.id)) {
+            throw new AppError('Only Cash on Delivery orders can be settled manually', 400);
+        }
+
+        if (order.orderStatus === 'Cancelled') {
+            throw new AppError('Cancelled orders cannot be settled', 400);
+        }
+
+        if (order.paymentInfo?.status !== 'succeeded') {
+            throw new AppError(
+                'Please confirm this COD order in Transaction Verification before marking cash as received',
+                400
+            );
+        }
+
+        if (getEffectiveSettlementStatus(order) === 'received') {
+            throw new AppError('Cash has already been marked as received for this order', 400);
+        }
+
+        const resolvedMethod: SettlementMethod =
+            order.settlementInfo?.method === 'cod_upfront' ||
+            order.settlementInfo?.method === 'cod_deferred'
+                ? order.settlementInfo.method
+                : order.orderStatus === 'Processing'
+                  ? 'cod_upfront'
+                  : 'cod_deferred';
+
+        order.settlementInfo = {
+            method: resolvedMethod,
+            status: 'received',
+            receivedAt,
+            ...(reference ? { reference } : {}),
+            ...(note ? { note } : {}),
+        };
+        order.paidAt = receivedAt;
+
+        await order.save({ session });
+        return order;
+    });
+};
+
+/**
+ * @desc Atomically mark Cash Received for multiple Confirmed COD Orders (e.g., weekly courier payout)
+ */
+export const bulkSettleCodOrdersService = async (
+    payload: IBulkSettleCodInput
+): Promise<{
+    settledCount: number;
+    settledAmount: number;
+    orderIds: string[];
+}> => {
+    if (!isPlainObject(payload) || !Array.isArray(payload.orderIds) || payload.orderIds.length === 0) {
+        throw new AppError('Please select at least one COD order to settle', 400);
+    }
+
+    const uniqueIds = Array.from(
+        new Set(
+            payload.orderIds
+                .filter((id): id is string => typeof id === 'string')
+                .map((id) => id.trim())
+                .filter(Boolean)
+        )
+    );
+
+    if (uniqueIds.length === 0) {
+        throw new AppError('Please select at least one valid COD order to settle', 400);
+    }
+
+    if (uniqueIds.length > MAX_BULK_SETTLE_BATCH) {
+        throw new AppError(
+            `You can settle at most ${MAX_BULK_SETTLE_BATCH} orders in a single batch`,
+            400
+        );
+    }
+
+    const invalidId = uniqueIds.find((id) => !mongoose.Types.ObjectId.isValid(id));
+    if (invalidId) {
+        throw new AppError(`Invalid order ID format: ${invalidId}`, 400);
+    }
+
+    const { reference, note, receivedAt } = parseSettlementPayload(payload);
+
+    return await withTransaction(async (session) => {
+        const orders = await Order.find({ _id: { $in: uniqueIds } }).session(session);
+        if (orders.length !== uniqueIds.length) {
+            throw new AppError('One or more selected orders could not be found', 404);
+        }
+
+        let settledAmount = 0;
+        const bulkOps: any[] = [];
+
+        for (const order of orders) {
+            const label = order.orderCode || order._id.toString();
+
+            if (!isCodPaymentId(order.paymentInfo?.id)) {
+                throw new AppError(`Order ${label} is not a Cash on Delivery order`, 400);
+            }
+            if (order.orderStatus === 'Cancelled') {
+                throw new AppError(`Cancelled order ${label} cannot be settled`, 400);
+            }
+            if (order.paymentInfo?.status !== 'succeeded') {
+                throw new AppError(`Order ${label} must be confirmed before settling cash`, 400);
+            }
+            if (getEffectiveSettlementStatus(order) === 'received') {
+                throw new AppError(`Cash has already been received for order ${label}`, 400);
+            }
+
+            const resolvedMethod: SettlementMethod =
+                order.settlementInfo?.method === 'cod_upfront' ||
+                order.settlementInfo?.method === 'cod_deferred'
+                    ? order.settlementInfo.method
+                    : order.orderStatus === 'Processing'
+                      ? 'cod_upfront'
+                      : 'cod_deferred';
+
+            settledAmount += order.totalPrice || 0;
+
+            bulkOps.push({
+                updateOne: {
+                    filter: { _id: order._id },
+                    update: {
+                        $set: {
+                            paidAt: receivedAt,
+                            settlementInfo: {
+                                method: resolvedMethod,
+                                status: 'received',
+                                receivedAt,
+                                ...(reference ? { reference } : {}),
+                                ...(note ? { note } : {}),
+                            },
+                        },
+                    },
+                },
+            });
+        }
+
+        await Order.bulkWrite(bulkOps, { session });
+
+        return {
+            settledCount: orders.length,
+            settledAmount,
+            orderIds: uniqueIds,
+        };
+    });
 };

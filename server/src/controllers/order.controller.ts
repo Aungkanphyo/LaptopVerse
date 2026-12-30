@@ -144,6 +144,9 @@ export const getAllOrders = asyncHandler(async (req: Request, res: Response, nex
     const keyword = typeof req.query.keyword === "string" ? req.query.keyword : undefined;
     const paymentStatus = typeof req.query.paymentStatus === "string" ? req.query.paymentStatus : undefined;
     const paymentMethod = typeof req.query.paymentMethod === "string" ? req.query.paymentMethod : undefined;
+    const settlementStatus = typeof req.query.settlementStatus === "string" ? req.query.settlementStatus : undefined;
+    const startDate = typeof req.query.startDate === "string" ? req.query.startDate : undefined;
+    const endDate = typeof req.query.endDate === "string" ? req.query.endDate : undefined;
 
     const result = await orderService.getAllOrdersAdminService({
         page,
@@ -152,6 +155,9 @@ export const getAllOrders = asyncHandler(async (req: Request, res: Response, nex
         keyword,
         paymentStatus,
         paymentMethod,
+        settlementStatus,
+        startDate,
+        endDate,
     });
 
     res.status(200).json({
@@ -166,19 +172,73 @@ export const getAllOrders = asyncHandler(async (req: Request, res: Response, nex
  * @access Private (Admin/Manager)
  */
 export const updateOrder = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const { status, courierName, trackingNumber, cancellationReason } = req.body ?? {};
+    const {
+        status,
+        courierName,
+        trackingNumber,
+        cancellationReason,
+        codSettlementType,
+        settlementReference,
+        settlementNote,
+    } = req.body ?? {};
 
     const order = await orderService.updateOrderStatusAdminService(req.params.id, {
         status,
         courierName,
         trackingNumber,
         cancellationReason,
+        codSettlementType,
+        settlementReference,
+        settlementNote,
     });
 
     res.status(200).json({
         success: true,
         message: `Order status updated to ${status}`,
         data: order,
+    });
+});
+
+/**
+ * @desc Mark Cash Received for a single Confirmed COD Order
+ * @route PUT /api/v1/orders/admin/:id/settle
+ * @access Private (Admin/Manager)
+ */
+export const settleCodOrder = asyncHandler(async (req: Request, res: Response) => {
+    const { reference, note, receivedAt } = req.body ?? {};
+    const order = await orderService.settleCodOrderService(req.params.id, {
+        reference,
+        note,
+        receivedAt,
+    });
+
+    res.status(200).json({
+        success: true,
+        message: "COD cash receipt recorded successfully",
+        order,
+    });
+});
+
+/**
+ * @desc Mark Cash Received for multiple Confirmed COD Orders atomically
+ * @route PUT /api/v1/orders/admin/bulk-settle
+ * @access Private (Admin/Manager)
+ */
+export const bulkSettleCodOrders = asyncHandler(async (req: Request, res: Response) => {
+    const { orderIds, reference, note, receivedAt } = req.body ?? {};
+    const result = await orderService.bulkSettleCodOrdersService({
+        orderIds,
+        reference,
+        note,
+        receivedAt,
+    });
+
+    res.status(200).json({
+        success: true,
+        message: `Marked cash received for ${result.settledCount} COD ${
+            result.settledCount === 1 ? "order" : "orders"
+        }`,
+        ...result,
     });
 });
 

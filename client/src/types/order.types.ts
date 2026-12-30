@@ -1,4 +1,16 @@
 export type OrderStatus = 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
+export type SettlementMethod = 'online' | 'cod_upfront' | 'cod_deferred';
+export type SettlementStatus = 'pending' | 'received' | 'cancelled';
+export type SettlementStatusFilter = 'all' | 'received' | 'pending';
+export type CodSettlementInputType = Extract<SettlementMethod, 'cod_upfront' | 'cod_deferred'>;
+
+export interface ISettlementInfo {
+    method?: SettlementMethod;
+    status: SettlementStatus;
+    receivedAt?: string;
+    reference?: string;
+    note?: string;
+}
 
 export interface IShippingInfo {
     address: string;
@@ -43,6 +55,8 @@ export interface IOrder {
         slipUrl?: string;
         slipPublicId?: string;
     };
+    paidAt?: string;
+    settlementInfo?: ISettlementInfo;
     itemsPrice?: number;
     totalPrice: number;
     orderStatus: OrderStatus;
@@ -83,6 +97,31 @@ export interface IUpdateOrderStatusRequest {
     courierName?: string;
     trackingNumber?: string;
     cancellationReason?: string;
+    codSettlementType?: CodSettlementInputType;
+    settlementReference?: string;
+    settlementNote?: string;
+}
+
+export interface ISettleCodOrderRequest {
+    id: string;
+    reference?: string;
+    note?: string;
+    receivedAt?: string;
+}
+
+export interface IBulkSettleCodOrdersRequest {
+    orderIds: string[];
+    reference?: string;
+    note?: string;
+    receivedAt?: string;
+}
+
+export interface IBulkSettleCodOrdersResponse {
+    success: boolean;
+    message: string;
+    settledCount: number;
+    settledAmount: number;
+    orderIds: string[];
 }
 
 export type PaymentMethodFilter = 'all' | 'cod' | 'online';
@@ -95,6 +134,9 @@ export interface IGetAllOrdersAdminParams {
     status?: string;
     paymentStatus?: string;
     paymentMethod?: PaymentMethodFilter;
+    settlementStatus?: SettlementStatusFilter;
+    startDate?: string;
+    endDate?: string;
 }
 
 // Paginated Response Interface
@@ -106,6 +148,12 @@ export interface IGetAllOrdersAdminResponse {
     page: number;
     limit: number;
     totalAmount: number;
+    confirmedAmount?: number;
+    confirmedCount?: number;
+    receivedAmount?: number;
+    receivedCount?: number;
+    pendingCodAmount?: number;
+    pendingCodCount?: number;
     orders: IAdminOrder[];
 }
 

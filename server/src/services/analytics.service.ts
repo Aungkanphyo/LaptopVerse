@@ -1,5 +1,10 @@
 import Order from "../models/order.model";
 import User from "../models/user.model";
+import {
+    IS_CASH_RECEIVED_EXPR,
+    IS_CONFIRMED_ORDER_EXPR,
+    IS_PENDING_SETTLEMENT_EXPR,
+} from "../utils/settlement.utils";
 
 export const getDashboardStats = async () => {
     const orderStatsPromise = Order.aggregate([
@@ -10,15 +15,49 @@ export const getDashboardStats = async () => {
                 // Adding totalPrice of non-cancelled orders with verified/confirmed payment
                 totalGrossRevenue: {
                     $sum: {
+                        $cond: [IS_CONFIRMED_ORDER_EXPR, "$totalPrice", 0]
+                    }
+                },
+                cashReceived: {
+                    $sum: {
+                        $cond: [IS_CASH_RECEIVED_EXPR, "$totalPrice", 0]
+                    }
+                },
+                pendingCodReceivable: {
+                    $sum: {
+                        $cond: [IS_PENDING_SETTLEMENT_EXPR, "$totalPrice", 0]
+                    }
+                },
+                pendingCodCount: {
+                    $sum: {
+                        $cond: [IS_PENDING_SETTLEMENT_EXPR, 1, 0]
+                    }
+                },
+                deliveredUnsettledAmount: {
+                    $sum: {
                         $cond: [
                             {
                                 $and: [
-                                    { $ne: ["$orderStatus", "Cancelled"] },
-                                    { $eq: ["$paymentInfo.status", "succeeded"] },
-                                ]
+                                    IS_PENDING_SETTLEMENT_EXPR,
+                                    { $eq: ["$orderStatus", "Delivered"] },
+                                ],
                             },
                             "$totalPrice",
-                            0
+                            0,
+                        ]
+                    }
+                },
+                deliveredUnsettledCount: {
+                    $sum: {
+                        $cond: [
+                            {
+                                $and: [
+                                    IS_PENDING_SETTLEMENT_EXPR,
+                                    { $eq: ["$orderStatus", "Delivered"] },
+                                ],
+                            },
+                            1,
+                            0,
                         ]
                     }
                 },
@@ -63,14 +102,28 @@ export const getDashboardStats = async () => {
         activeUsersPromise
     ]);
 
-    const orders = orderStats[0] || { 
-        totalOrders: 0, totalGrossRevenue: 0, processingOrders: 0, 
-        shippedOrders: 0, deliveredOrders: 0, cancelledOrders: 0 
+    const orders = orderStats[0] || {
+        totalOrders: 0,
+        totalGrossRevenue: 0,
+        cashReceived: 0,
+        pendingCodReceivable: 0,
+        pendingCodCount: 0,
+        deliveredUnsettledAmount: 0,
+        deliveredUnsettledCount: 0,
+        processingOrders: 0,
+        shippedOrders: 0,
+        deliveredOrders: 0,
+        cancelledOrders: 0,
     };
 
     return {
         financials: {
             totalRevenue: orders.totalGrossRevenue,
+            cashReceived: orders.cashReceived ?? 0,
+            pendingCodReceivable: orders.pendingCodReceivable ?? 0,
+            pendingCodCount: orders.pendingCodCount ?? 0,
+            deliveredUnsettledAmount: orders.deliveredUnsettledAmount ?? 0,
+            deliveredUnsettledCount: orders.deliveredUnsettledCount ?? 0,
         },
         orders: {
             total: orders.totalOrders,
