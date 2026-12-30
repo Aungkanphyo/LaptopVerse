@@ -1,6 +1,24 @@
 import Order from "../models/order.model";
 import { Transform } from "stream";
 import { AppError } from "../utils/error.utils";
+import {
+    getEffectiveSettlementMethod,
+    getEffectiveSettlementStatus,
+    isCodPaymentId,
+} from "../utils/settlement.utils";
+
+const formatSettlementTypeLabel = (method?: string, isCod = false): string => {
+    switch (method) {
+        case "online":
+            return "Online Transfer";
+        case "cod_upfront":
+            return "COD (Courier Upfront)";
+        case "cod_deferred":
+            return "COD (Courier Deferred)";
+        default:
+            return isCod ? "COD" : "Online Transfer";
+    }
+};
 
 const sanitizeCsvCell = (value: unknown): string => {
     const str = value === undefined || value === null ? '' : String(value);
@@ -44,12 +62,30 @@ export const getOrderExportStream = (startDate?: string, endDate?: string) => {
     const transformer = new Transform({
         objectMode: true,
         transform(order, encoding, callback) {
+            const isCod = isCodPaymentId(order.paymentInfo?.id);
+            const cashStatus = getEffectiveSettlementStatus(order);
+            const settlementMethod = getEffectiveSettlementMethod(order);
+            const settledDateRaw =
+                order.settlementInfo?.receivedAt ||
+                (cashStatus === "received" ? order.paidAt || order.deliveredAt : undefined);
+            const settledDate =
+                settledDateRaw && !Number.isNaN(new Date(settledDateRaw).getTime())
+                    ? new Date(settledDateRaw).toISOString().split("T")[0]
+                    : "";
+
             callback(null, {
                 'Order ID': sanitizeCsvCell(order._id.toString()),
+                'Order Code': sanitizeCsvCell(order.orderCode || 'N/A'),
                 'Customer Name': sanitizeCsvCell(order.user?.fullName || 'N/A'),
                 'Customer Email': sanitizeCsvCell(order.user?.email || 'N/A'),
                 'Total Price': order.totalPrice,
                 'Status': sanitizeCsvCell(order.orderStatus),
+                'Payment Method': isCod ? 'Cash on Delivery' : 'Online Transfer',
+                'Settlement Type': sanitizeCsvCell(formatSettlementTypeLabel(settlementMethod, isCod)),
+                'Cash Status': cashStatus === 'received' ? 'Cash Received' : 'Pending COD',
+                'Settled Date': settledDate,
+                'Settlement Ref': sanitizeCsvCell(order.settlementInfo?.reference || ''),
+                'Courier': sanitizeCsvCell(order.trackingInfo?.courierName || ''),
                 'Address': sanitizeCsvCell(order.shippingInfo?.address || 'N/A'),
                 'City': sanitizeCsvCell(order.shippingInfo?.city || 'N/A'),
                 'Phone': sanitizeCsvCell(order.shippingInfo?.phoneNo),

@@ -1,5 +1,17 @@
 import { apiSlice } from "@/app/services/apiSlice";
-import type { ICreateOrderRequest, ICreateOrderResponse, IGetAllOrdersAdminParams, IGetAllOrdersAdminResponse, IOrder, ITrackOrderRequest, IUpdateOrderStatusRequest, IVerifyPaymentRequest } from "@/types/order.types";
+import type {
+    IBulkSettleCodOrdersRequest,
+    IBulkSettleCodOrdersResponse,
+    ICreateOrderRequest,
+    ICreateOrderResponse,
+    IGetAllOrdersAdminParams,
+    IGetAllOrdersAdminResponse,
+    IOrder,
+    ISettleCodOrderRequest,
+    ITrackOrderRequest,
+    IUpdateOrderStatusRequest,
+    IVerifyPaymentRequest,
+} from "@/types/order.types";
 
 export const orderApiSlice = apiSlice.injectEndpoints({
     endpoints: (builder) => ({
@@ -77,6 +89,30 @@ export const orderApiSlice = apiSlice.injectEndpoints({
                     ]
                     : ["Order"],
         }),
+        // Admin Endpoint - Mark Cash Received for a single Confirmed COD Order
+        settleCodOrder: builder.mutation<
+            { success: boolean; message: string; order: IOrder },
+            ISettleCodOrderRequest
+        >({
+            query: ({ id, ...body }) => ({
+                url: `/orders/admin/${id}/settle`,
+                method: "PUT",
+                body,
+            }),
+            invalidatesTags: ["Order"],
+        }),
+        // Admin Endpoint - Bulk Mark Cash Received for Confirmed COD Orders
+        bulkSettleCodOrders: builder.mutation<
+            IBulkSettleCodOrdersResponse,
+            IBulkSettleCodOrdersRequest
+        >({
+            query: (body) => ({
+                url: "/orders/admin/bulk-settle",
+                method: "PUT",
+                body,
+            }),
+            invalidatesTags: ["Order"],
+        }),
         
         // Guest Order Tracking API
         trackOrder: builder.query<{ success: boolean; order: IOrder }, ITrackOrderRequest>({
@@ -95,6 +131,8 @@ export const {
     useGetAllOrdersAdminQuery,
     useVerifyPaymentMutation,
     useUpdateOrderStatusAdminMutation,
+    useSettleCodOrderMutation,
+    useBulkSettleCodOrdersMutation,
     useTrackOrderQuery,
 } = orderApiSlice;
 

@@ -2,6 +2,11 @@ export interface IDashboardSummary {
     totalUsers: number;
     totalOrders: number;
     totalRevenue: number;
+    cashReceived?: number;
+    pendingCodReceivable?: number;
+    pendingCodCount?: number;
+    deliveredUnsettledAmount?: number;
+    deliveredUnsettledCount?: number;
 }
 
 export interface IDailySalesPoint {
@@ -68,6 +73,11 @@ export interface IAnalyticsDashboardResponse {
     data: {
         financials: {
             totalRevenue: number;
+            cashReceived?: number;
+            pendingCodReceivable?: number;
+            pendingCodCount?: number;
+            deliveredUnsettledAmount?: number;
+            deliveredUnsettledCount?: number;
         };
         orders: {
             total: number;

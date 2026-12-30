@@ -5,6 +5,11 @@ import { APIFeatures } from "../utils/apiFeatures.utils";
 import { AppError } from "../utils/error.utils";
 import { withTransaction } from "../utils/transaction.util";
 import { createLog } from "./logger.service";
+import {
+    IS_CASH_RECEIVED_EXPR,
+    IS_CONFIRMED_ORDER_EXPR,
+    IS_PENDING_SETTLEMENT_EXPR,
+} from "../utils/settlement.utils";
 
 const USER_FILTER_FIELDS = ['role', 'status', 'isVerified'];
 const USER_SORT_FIELDS = ['createdAt', 'fullName', 'email', 'role', 'status'];
@@ -38,7 +43,7 @@ export const getAdminStats = async () => {
     // Total Orders Count
     const totalOrders = await Order.countDocuments();
 
-    // Total Revenue (Only non-cancelled orders with verified/confirmed payment)
+    // Revenue & Cash Settlement Breakdown (Total Confirmed Sales vs Cash Received vs Pending COD)
     const revenueStats = await Order.aggregate([
         {
             $match: {
@@ -49,17 +54,76 @@ export const getAdminStats = async () => {
         {
             $group: {
                 _id: null,
-                totalRevenue: { $sum: "$totalPrice" }
+                totalRevenue: {
+                    $sum: {
+                        $cond: [IS_CONFIRMED_ORDER_EXPR, "$totalPrice", 0]
+                    }
+                },
+                cashReceived: {
+                    $sum: {
+                        $cond: [IS_CASH_RECEIVED_EXPR, "$totalPrice", 0]
+                    }
+                },
+                pendingCodReceivable: {
+                    $sum: {
+                        $cond: [IS_PENDING_SETTLEMENT_EXPR, "$totalPrice", 0]
+                    }
+                },
+                pendingCodCount: {
+                    $sum: {
+                        $cond: [IS_PENDING_SETTLEMENT_EXPR, 1, 0]
+                    }
+                },
+                deliveredUnsettledAmount: {
+                    $sum: {
+                        $cond: [
+                            {
+                                $and: [
+                                    IS_PENDING_SETTLEMENT_EXPR,
+                                    { $eq: ["$orderStatus", "Delivered"] },
+                                ],
+                            },
+                            "$totalPrice",
+                            0,
+                        ]
+                    }
+                },
+                deliveredUnsettledCount: {
+                    $sum: {
+                        $cond: [
+                            {
+                                $and: [
+                                    IS_PENDING_SETTLEMENT_EXPR,
+                                    { $eq: ["$orderStatus", "Delivered"] },
+                                ],
+                            },
+                            1,
+                            0,
+                        ]
+                    }
+                },
             }
         }
     ]);
 
-    const totalRevenue = revenueStats.length > 0 ? revenueStats[0].totalRevenue : 0;
+    const financials = revenueStats[0] || {
+        totalRevenue: 0,
+        cashReceived: 0,
+        pendingCodReceivable: 0,
+        pendingCodCount: 0,
+        deliveredUnsettledAmount: 0,
+        deliveredUnsettledCount: 0,
+    };
 
     return {
         totalUsers,
         totalOrders,
-        totalRevenue
+        totalRevenue: financials.totalRevenue,
+        cashReceived: financials.cashReceived,
+        pendingCodReceivable: financials.pendingCodReceivable,
+        pendingCodCount: financials.pendingCodCount,
+        deliveredUnsettledAmount: financials.deliveredUnsettledAmount,
+        deliveredUnsettledCount: financials.deliveredUnsettledCount,
     };
 };
 

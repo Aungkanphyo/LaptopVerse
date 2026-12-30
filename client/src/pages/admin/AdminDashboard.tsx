@@ -45,6 +45,22 @@ const AdminDashboard = () => {
     const analyticsData = analyticsResponse?.data;
 
     const totalRevenue = statsData?.summary.totalRevenue ?? analyticsData?.financials.totalRevenue ?? 0;
+    const cashReceived =
+        statsData?.summary.cashReceived ?? analyticsData?.financials.cashReceived ?? totalRevenue;
+    const pendingCodReceivable =
+        statsData?.summary.pendingCodReceivable ??
+        analyticsData?.financials.pendingCodReceivable ??
+        0;
+    const pendingCodCount =
+        statsData?.summary.pendingCodCount ?? analyticsData?.financials.pendingCodCount ?? 0;
+    const deliveredUnsettledAmount =
+        statsData?.summary.deliveredUnsettledAmount ??
+        analyticsData?.financials.deliveredUnsettledAmount ??
+        0;
+    const deliveredUnsettledCount =
+        statsData?.summary.deliveredUnsettledCount ??
+        analyticsData?.financials.deliveredUnsettledCount ??
+        0;
     const totalOrders = statsData?.summary.totalOrders ?? analyticsData?.orders.total ?? 0;
     const deliveredOrders = analyticsData?.orders.delivered ?? 0;
     const processingOrders = analyticsData?.orders.processing ?? 0;
@@ -117,6 +133,11 @@ const AdminDashboard = () => {
                     {/* KPI Summary Cards */}
                     <DashboardStatsGrid
                         totalRevenue={totalRevenue}
+                        cashReceived={cashReceived}
+                        pendingCodReceivable={pendingCodReceivable}
+                        pendingCodCount={pendingCodCount}
+                        deliveredUnsettledAmount={deliveredUnsettledAmount}
+                        deliveredUnsettledCount={deliveredUnsettledCount}
                         totalOrders={totalOrders}
                         deliveredOrders={deliveredOrders}
                         processingOrders={processingOrders}
