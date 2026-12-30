@@ -69,7 +69,7 @@ const DashboardStatsGrid = ({
             color: 'text-blue-400',
             bg: 'bg-blue-500/10 border-blue-500/20',
             accent: 'from-blue-500/10 to-transparent',
-            actionLink: undefined as { to: string; label: string } | undefined,
+            to: undefined as string | undefined,
         },
         {
             label: 'Cash Received',
@@ -82,7 +82,7 @@ const DashboardStatsGrid = ({
             color: 'text-emerald-400',
             bg: 'bg-emerald-500/10 border-emerald-500/20',
             accent: 'from-emerald-500/10 to-transparent',
-            actionLink: undefined,
+            to: undefined,
         },
         {
             label: 'Pending COD Receivable',
@@ -98,10 +98,7 @@ const DashboardStatsGrid = ({
                 pendingCodCount > 0
                     ? 'from-amber-500/10 to-transparent'
                     : 'from-slate-500/5 to-transparent',
-            actionLink:
-                pendingCodCount > 0
-                    ? { to: PENDING_COD_URL, label: 'Settle COD' }
-                    : undefined,
+            to: PENDING_COD_URL,
         },
     ];
 
@@ -172,46 +169,64 @@ const DashboardStatsGrid = ({
         <div className="space-y-6">
             {/* Financial Cash-Flow Breakdown Row */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {financialItems.map((stat) => (
-                    <Card
-                        key={stat.label}
-                        className={`relative border border-slate-800/80 bg-[#0e1322] bg-linear-to-br ${stat.accent} shadow-xl overflow-hidden rounded-2xl py-0 transition-colors hover:border-slate-700`}
-                    >
-                        <CardContent className="p-6">
-                            <div className="flex items-start justify-between gap-4">
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">
-                                            {stat.label}
-                                        </p>
-                                    </div>
-                                    <h3 className="text-2xl font-black text-white mt-1.5 truncate tracking-tight tabular-nums">
-                                        {stat.value}
-                                    </h3>
-                                    <div className="mt-1.5 flex items-center justify-between gap-2">
-                                        <p className="text-[11px] text-slate-400 font-medium truncate">
+                {financialItems.map((stat) => {
+                    const card = (
+                        <Card
+                            key={stat.to ? undefined : stat.label}
+                            className={`relative h-full border border-slate-800/80 bg-[#0e1322] bg-linear-to-br ${stat.accent} shadow-xl overflow-hidden rounded-2xl py-0 transition-colors ${
+                                stat.to
+                                    ? pendingCodCount > 0
+                                        ? 'cursor-pointer group-hover:border-amber-500/40'
+                                        : 'cursor-pointer group-hover:border-slate-600'
+                                    : 'hover:border-slate-700'
+                            }`}
+                        >
+                            <CardContent className="p-6">
+                                <div className="flex items-start justify-between gap-4">
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-1">
+                                            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">
+                                                {stat.label}
+                                            </p>
+                                            {stat.to && (
+                                                <ArrowUpRight
+                                                    className={`size-3.5 transition-all shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${
+                                                        pendingCodCount > 0
+                                                            ? 'text-amber-300/80 group-hover:text-amber-300'
+                                                            : 'text-slate-400 group-hover:text-slate-200'
+                                                    }`}
+                                                />
+                                            )}
+                                        </div>
+                                        <h3 className="text-2xl font-black text-white mt-1.5 truncate tracking-tight tabular-nums">
+                                            {stat.value}
+                                        </h3>
+                                        <p className="text-[11px] text-slate-400 font-medium mt-1.5 truncate">
                                             {stat.subtext}
                                         </p>
-                                        {stat.actionLink && (
-                                            <Link
-                                                to={stat.actionLink.to}
-                                                className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-amber-300 hover:text-amber-200 shrink-0"
-                                            >
-                                                {stat.actionLink.label}
-                                                <ArrowUpRight className="size-3" />
-                                            </Link>
-                                        )}
+                                    </div>
+                                    <div
+                                        className={`size-11 shrink-0 rounded-2xl ${stat.bg} border flex items-center justify-center`}
+                                    >
+                                        <stat.icon className={`size-5 ${stat.color}`} />
                                     </div>
                                 </div>
-                                <div
-                                    className={`size-11 shrink-0 rounded-2xl ${stat.bg} border flex items-center justify-center`}
-                                >
-                                    <stat.icon className={`size-5 ${stat.color}`} />
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                ))}
+                            </CardContent>
+                        </Card>
+                    );
+
+                    return stat.to ? (
+                        <Link
+                            key={stat.label}
+                            to={stat.to}
+                            className="block group rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
+                        >
+                            {card}
+                        </Link>
+                    ) : (
+                        card
+                    );
+                })}
             </div>
 
             {/* Operations Row */}
