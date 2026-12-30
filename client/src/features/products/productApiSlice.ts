@@ -1,5 +1,6 @@
 
 import { connectSocket, socket } from "@/lib/socket";
+import { matchesStockStatusFilter } from "@/utils/stockHelpers";
 import { apiSlice } from "../../app/services/apiSlice";
 import type { RootState } from "../../app/store";
 import type { IBrandItem, ICategoryItem, ICategoryQueryParams, IProductQueryParams, IProductResponse, IProductStats, IReviewResponse, ISingleProductResponse, ProductType } from "../../types/product.types";
@@ -138,10 +139,10 @@ export const productApiSlice = apiSlice.injectEndpoints({
                             }
 
                             if (activeStockStatus) {
-                                const matchesFilter =
-                                    activeStockStatus === 'out_of_stock'
-                                        ? newStock <= 0
-                                        : newStock > 0;
+                                const matchesFilter = matchesStockStatusFilter(
+                                    newStock,
+                                    activeStockStatus
+                                );
 
                                 if ((targetProduct && !matchesFilter) || (!targetProduct && matchesFilter)) {
                                     shouldInvalidateList = true;

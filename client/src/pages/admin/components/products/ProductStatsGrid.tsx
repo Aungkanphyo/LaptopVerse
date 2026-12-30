@@ -1,9 +1,15 @@
 import type { LucideIcon } from 'lucide-react';
-import { Package, AlertTriangle, Laptop, Headphones } from 'lucide-react';
+import { Package, AlertTriangle, PackageX, Laptop, Headphones } from 'lucide-react';
 import type { IProductStats } from '@/types/product.types';
+import { LOW_STOCK_THRESHOLD } from '@/utils/stockHelpers';
 import { cn } from '@/lib/utils';
 
-export type ProductStatCardId = 'total' | 'laptop' | 'accessory' | 'out_of_stock';
+export type ProductStatCardId =
+    | 'total'
+    | 'laptop'
+    | 'accessory'
+    | 'low_stock'
+    | 'out_of_stock';
 
 interface ProductStatsGridProps {
     stats?: IProductStats;
@@ -29,21 +35,38 @@ const ProductStatsGrid = ({
     activeCard,
     onSelectCard,
 }: ProductStatsGridProps) => {
+    const threshold = stats?.lowStockThreshold ?? LOW_STOCK_THRESHOLD;
+    const inStockCount = stats?.inStock ?? 0;
+    const lowStockCount = stats?.lowStock ?? 0;
     const outOfStockCount = stats?.outOfStock ?? 0;
+    const alertCount = lowStockCount + outOfStockCount;
+
+    const isLowStockActive = activeCard === 'low_stock';
     const isOutOfStockActive = activeCard === 'out_of_stock';
+
+    const lowStockSubtext = isLowStockActive
+        ? 'Showing low stock · Click to reset'
+        : lowStockCount > 0
+          ? `1–${threshold} units left · Click to view`
+          : 'No low-stock items';
 
     const outOfStockSubtext = isOutOfStockActive
         ? 'Showing out of stock · Click to reset'
         : outOfStockCount > 0
-          ? 'Needs restock · Click to view'
-          : 'All products in stock';
+          ? '0 units · Click to view'
+          : 'All products available';
+
+    const totalSubtext =
+        alertCount > 0
+            ? `${inStockCount} healthy · ${alertCount} alerts`
+            : `${inStockCount} healthy stock`;
 
     const statItems: StatCardConfig[] = [
         {
             id: 'total',
             label: 'Total Products',
             value: stats?.totalProducts ?? 0,
-            subtext: `${stats?.inStock ?? 0} in stock`,
+            subtext: totalSubtext,
             icon: Package,
             iconColor: 'text-blue-400',
             iconBg: 'bg-blue-500/10 border-blue-500/20',
@@ -79,11 +102,24 @@ const ProductStatsGrid = ({
             badgeClass: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
         },
         {
+            id: 'low_stock',
+            label: 'Low Stock',
+            value: lowStockCount,
+            subtext: lowStockSubtext,
+            icon: AlertTriangle,
+            iconColor: 'text-amber-400',
+            iconBg: 'bg-amber-500/10 border-amber-500/20',
+            activeSurface:
+                'border-amber-500/60 ring-1 ring-amber-500/30 bg-linear-to-br from-amber-500/15 via-[#0e1322] to-[#0e1322]',
+            hoverSurface: 'hover:border-amber-500/50 hover:bg-[#171622]',
+            badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        },
+        {
             id: 'out_of_stock',
             label: 'Out of Stock',
             value: outOfStockCount,
             subtext: outOfStockSubtext,
-            icon: AlertTriangle,
+            icon: PackageX,
             iconColor: 'text-rose-400',
             iconBg: 'bg-rose-500/10 border-rose-500/20',
             activeSurface:
@@ -94,7 +130,7 @@ const ProductStatsGrid = ({
     ];
 
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
             {statItems.map((stat) => {
                 const isActive = activeCard === stat.id;
                 const Icon = stat.icon;
@@ -106,25 +142,25 @@ const ProductStatsGrid = ({
                         aria-pressed={isActive}
                         onClick={() => onSelectCard(stat.id)}
                         className={cn(
-                            'group w-full text-left rounded-2xl border bg-[#0e1322] p-6 shadow-xl overflow-hidden transition-all duration-200 cursor-pointer',
+                            'group w-full text-left rounded-2xl border bg-[#0e1322] p-5 shadow-xl overflow-hidden transition-all duration-200 cursor-pointer',
                             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#070913]',
                             isActive
                                 ? stat.activeSurface
                                 : cn('border-slate-800/80', stat.hoverSurface)
                         )}
                     >
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="flex items-center gap-4 min-w-0">
+                        <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex items-center gap-3.5 min-w-0">
                                 <div
                                     className={cn(
-                                        'size-12 shrink-0 rounded-2xl border flex items-center justify-center transition-transform duration-200 group-hover:scale-105',
+                                        'size-11 shrink-0 rounded-2xl border flex items-center justify-center transition-transform duration-200 group-hover:scale-105',
                                         stat.iconBg
                                     )}
                                 >
-                                    <Icon className={cn('size-6', stat.iconColor)} />
+                                    <Icon className={cn('size-5', stat.iconColor)} />
                                 </div>
                                 <div className="min-w-0">
-                                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider truncate">
+                                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">
                                         {stat.label}
                                     </p>
                                     <h3 className="text-2xl font-black text-white mt-0.5 tabular-nums">

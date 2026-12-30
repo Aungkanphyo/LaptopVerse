@@ -5,6 +5,12 @@ import Category from '../models/category.model';
 import { AppError } from '../utils/error.utils';
 import { deleteFromCloudinary, uploadToCloudinary } from '../config/cloudinary.config';
 import { APIFeatures, escapeRegex } from '../utils/apiFeatures.utils';
+import {
+    LOW_STOCK_THRESHOLD,
+    VALID_STOCK_STATUSES,
+    buildStockStatusFilter,
+    type StockStatusFilter,
+} from '../constants/inventory.constants';
 
 export interface CreateProductInput {
     name: string;
@@ -196,9 +202,9 @@ export interface ProductVisibilityOptions {
     includeOutOfStock?: boolean;
 }
 
-export type StockStatusFilter = 'in_stock' | 'out_of_stock';
+export type { StockStatusFilter };
 
-const VALID_STOCK_STATUSES = new Set<StockStatusFilter>(['in_stock', 'out_of_stock']);
+const URGENCY_SORT_STATUSES = new Set<StockStatusFilter>(['low_stock']);
 
 const stripStockQueryParams = (query: Record<string, any>): Record<string, any> => {
     const sanitized: Record<string, any> = {};
@@ -248,11 +254,19 @@ export const getAllProducts = async (
     const restQuery = shouldStripStockParams ? stripStockQueryParams(rawRestQuery) : rawRestQuery;
     const baseFilter: Record<string, any> = {};
 
-    if (!includeOutOfStock || normalizedStockStatus === 'in_stock') {
+    if (!includeOutOfStock) {
         baseFilter.stock = { $gt: 0 };
-    } else if (normalizedStockStatus === 'out_of_stock') {
-        baseFilter.stock = { $lte: 0 };
+    } else if (normalizedStockStatus) {
+        baseFilter.stock = buildStockStatusFilter(normalizedStockStatus);
     }
+
+    // Default to ascending stock order for restock-focused views when no explicit sort is requested
+    const effectiveQuery =
+        normalizedStockStatus &&
+        URGENCY_SORT_STATUSES.has(normalizedStockStatus) &&
+        !(typeof restQuery.sort === 'string' && restQuery.sort.trim())
+            ? { ...restQuery, sort: 'stock,-createdAt' }
+            : restQuery;
 
     if (productType === 'laptop') {
         baseFilter.$and = [
@@ -281,7 +295,7 @@ export const getAllProducts = async (
         }
     }
 
-    const features = new APIFeatures(Product.find(baseFilter), restQuery)
+    const features = new APIFeatures(Product.find(baseFilter), effectiveQuery)
         .search(['name', 'description'], extraConditions)
         .filter({
             allowedFields: shouldStripStockParams
@@ -309,20 +323,24 @@ export const getAllProducts = async (
 };
 
 export const getProductStats = async () => {
-    const [totalProducts, inStock, outOfStock, laptopCount, accessoryCount] = await Promise.all([
-        Product.countDocuments(),
-        Product.countDocuments({ stock: { $gt: 0 } }),
-        Product.countDocuments({ stock: { $lte: 0 } }),
-        Product.countDocuments({
-            $or: [{ productType: 'laptop' }, { productType: { $exists: false } }],
-        }),
-        Product.countDocuments({ productType: 'accessory' }),
-    ]);
+    const [totalProducts, inStock, lowStock, outOfStock, laptopCount, accessoryCount] =
+        await Promise.all([
+            Product.countDocuments(),
+            Product.countDocuments({ stock: { $gt: LOW_STOCK_THRESHOLD } }),
+            Product.countDocuments({ stock: { $gt: 0, $lte: LOW_STOCK_THRESHOLD } }),
+            Product.countDocuments({ stock: { $lte: 0 } }),
+            Product.countDocuments({
+                $or: [{ productType: 'laptop' }, { productType: { $exists: false } }],
+            }),
+            Product.countDocuments({ productType: 'accessory' }),
+        ]);
 
     return {
         totalProducts,
         inStock,
+        lowStock,
         outOfStock,
+        lowStockThreshold: LOW_STOCK_THRESHOLD,
         laptopCount,
         accessoryCount,
     };

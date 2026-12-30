@@ -1,6 +1,6 @@
 export type ProductType = 'laptop' | 'accessory';
 
-export type StockStatus = 'in_stock' | 'out_of_stock';
+export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
 
 export interface IProductSpec {
     label: string;
@@ -82,7 +82,9 @@ export interface IProduct {
 export interface IProductStats {
     totalProducts: number;
     inStock: number;
+    lowStock: number;
     outOfStock: number;
+    lowStockThreshold?: number;
     laptopCount: number;
     accessoryCount: number;
 }

@@ -1,21 +1,29 @@
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Edit, Trash2, Package, Laptop, Headphones } from 'lucide-react';
+import { Edit, Trash2, Package, Laptop, Headphones, AlertTriangle } from 'lucide-react';
 import type { IProduct } from '@/types/product.types';
+import {
+    LOW_STOCK_THRESHOLD,
+    formatStockUnits,
+    getProductStockTier,
+} from '@/utils/stockHelpers';
 
 interface ProductTableRowProps {
     product: IProduct;
+    lowStockThreshold?: number;
     isDeleting: boolean;
     onDeleteClick: (product: IProduct) => void;
 }
 
 export const ProductTableRow = ({
     product,
+    lowStockThreshold = LOW_STOCK_THRESHOLD,
     isDeleting,
     onDeleteClick,
 }: ProductTableRowProps) => {
     const isAccessory = product.productType === 'accessory';
+    const stockTier = getProductStockTier(product.stock, lowStockThreshold);
 
     const categoryName =
         typeof product.category === 'object' && product.category !== null
@@ -89,19 +97,34 @@ export const ProductTableRow = ({
             </td>
 
             <td className="px-6 py-4">
-                {product.stock > 0 ? (
+                {stockTier === 'out_of_stock' ? (
+                    <div className="flex flex-col gap-1">
+                        <Badge className="w-fit bg-rose-500/15 text-rose-400 border border-rose-500/30 shadow-none font-semibold">
+                            Out of Stock
+                        </Badge>
+                        <span className="text-[10px] text-rose-400/80 font-medium ml-1">
+                            {formatStockUnits(0)}
+                        </span>
+                    </div>
+                ) : stockTier === 'low_stock' ? (
+                    <div className="flex flex-col gap-1">
+                        <Badge className="w-fit bg-amber-500/15 text-amber-400 border border-amber-500/30 shadow-none font-semibold gap-1">
+                            <AlertTriangle className="size-3" />
+                            Low Stock
+                        </Badge>
+                        <span className="text-[10px] text-amber-300/90 font-semibold ml-1">
+                            {formatStockUnits(product.stock)}
+                        </span>
+                    </div>
+                ) : (
                     <div className="flex flex-col gap-1">
                         <Badge className="w-fit bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 shadow-none font-semibold">
                             In Stock
                         </Badge>
                         <span className="text-[10px] text-slate-500 font-medium ml-1">
-                            {product.stock} units left
+                            {formatStockUnits(product.stock)}
                         </span>
                     </div>
-                ) : (
-                    <Badge className="bg-rose-500/10 text-rose-400 border border-rose-500/30 shadow-none font-semibold">
-                        Out of Stock
-                    </Badge>
                 )}
             </td>
 

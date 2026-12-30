@@ -11,6 +11,7 @@ import {
     ArrowUpRight,
 } from 'lucide-react';
 import { formatPrice } from '@/utils/formatCurrency';
+import { ADMIN_LOW_STOCK_URL, LOW_STOCK_THRESHOLD } from '@/utils/stockHelpers';
 
 interface DashboardStatsGridProps {
     totalRevenue: number;
@@ -111,6 +112,7 @@ const DashboardStatsGrid = ({
             color: 'text-indigo-400',
             bg: 'bg-indigo-500/10 border-indigo-500/20',
             accent: 'from-indigo-500/10 to-transparent',
+            to: undefined as string | undefined,
         },
         {
             label: 'Total Users',
@@ -120,13 +122,14 @@ const DashboardStatsGrid = ({
             color: 'text-purple-400',
             bg: 'bg-purple-500/10 border-purple-500/20',
             accent: 'from-purple-500/10 to-transparent',
+            to: undefined as string | undefined,
         },
         {
             label: 'Low Stock Alerts',
             value: lowStockCount.toLocaleString(),
             subtext:
                 lowStockCount > 0
-                    ? 'Products with ≤ 5 units left'
+                    ? `Products with ≤ ${LOW_STOCK_THRESHOLD} units left`
                     : 'All products well stocked',
             icon: AlertTriangle,
             color: lowStockCount > 0 ? 'text-amber-400' : 'text-slate-400',
@@ -138,6 +141,7 @@ const DashboardStatsGrid = ({
                 lowStockCount > 0
                     ? 'from-amber-500/10 to-transparent'
                     : 'from-slate-500/5 to-transparent',
+            to: ADMIN_LOW_STOCK_URL,
         },
     ];
 
@@ -231,33 +235,64 @@ const DashboardStatsGrid = ({
 
             {/* Operations Row */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {operationItems.map((stat) => (
-                    <Card
-                        key={stat.label}
-                        className={`relative border border-slate-800/80 bg-[#0e1322] bg-linear-to-br ${stat.accent} shadow-xl overflow-hidden rounded-2xl py-0 transition-colors hover:border-slate-700`}
-                    >
-                        <CardContent className="p-6">
-                            <div className="flex items-start justify-between gap-4">
-                                <div className="min-w-0">
-                                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                                        {stat.label}
-                                    </p>
-                                    <h3 className="text-2xl font-black text-white mt-1.5 truncate tracking-tight tabular-nums">
-                                        {stat.value}
-                                    </h3>
-                                    <p className="text-[11px] text-slate-400 font-medium mt-1.5 truncate">
-                                        {stat.subtext}
-                                    </p>
+                {operationItems.map((stat) => {
+                    const card = (
+                        <Card
+                            key={stat.to ? undefined : stat.label}
+                            className={`relative h-full border border-slate-800/80 bg-[#0e1322] bg-linear-to-br ${stat.accent} shadow-xl overflow-hidden rounded-2xl py-0 transition-colors ${
+                                stat.to
+                                    ? lowStockCount > 0
+                                        ? 'cursor-pointer group-hover:border-amber-500/40'
+                                        : 'cursor-pointer group-hover:border-slate-600'
+                                    : 'hover:border-slate-700'
+                            }`}
+                        >
+                            <CardContent className="p-6">
+                                <div className="flex items-start justify-between gap-4">
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-1">
+                                            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">
+                                                {stat.label}
+                                            </p>
+                                            {stat.to && (
+                                                <ArrowUpRight
+                                                    className={`size-3.5 transition-all shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${
+                                                        lowStockCount > 0
+                                                            ? 'text-amber-300/80 group-hover:text-amber-300'
+                                                            : 'text-slate-400 group-hover:text-slate-200'
+                                                    }`}
+                                                />
+                                            )}
+                                        </div>
+                                        <h3 className="text-2xl font-black text-white mt-1.5 truncate tracking-tight tabular-nums">
+                                            {stat.value}
+                                        </h3>
+                                        <p className="text-[11px] text-slate-400 font-medium mt-1.5 truncate">
+                                            {stat.subtext}
+                                        </p>
+                                    </div>
+                                    <div
+                                        className={`size-11 shrink-0 rounded-2xl ${stat.bg} border flex items-center justify-center`}
+                                    >
+                                        <stat.icon className={`size-5 ${stat.color}`} />
+                                    </div>
                                 </div>
-                                <div
-                                    className={`size-11 shrink-0 rounded-2xl ${stat.bg} border flex items-center justify-center`}
-                                >
-                                    <stat.icon className={`size-5 ${stat.color}`} />
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                ))}
+                            </CardContent>
+                        </Card>
+                    );
+
+                    return stat.to ? (
+                        <Link
+                            key={stat.label}
+                            to={stat.to}
+                            className="block group rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
+                        >
+                            {card}
+                        </Link>
+                    ) : (
+                        card
+                    );
+                })}
             </div>
         </div>
     );

@@ -12,7 +12,12 @@ import { Plus, Package, AlertCircle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import type { IProduct } from '@/types/product.types';
 import { getApiErrorMessage } from '@/utils/errorHelpers';
-import type { StockFilter, TypeTab } from './components/products/ProductTableToolbar';
+import {
+    LOW_STOCK_THRESHOLD,
+    parseStockStatusFilter,
+    type StockFilter,
+} from '@/utils/stockHelpers';
+import type { TypeTab } from './components/products/ProductTableToolbar';
 import ProductStatsGrid, {
     type ProductStatCardId,
 } from './components/products/ProductStatsGrid';
@@ -23,9 +28,6 @@ import DeleteProductDialog from './components/products/DeleteProductDialog';
 const parseProductType = (raw: string | null): TypeTab =>
     raw === 'laptop' || raw === 'accessory' ? raw : 'all';
 
-const parseStockStatus = (raw: string | null): StockFilter =>
-    raw === 'out_of_stock' || raw === 'in_stock' ? raw : 'all';
-
 const ProductList = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const [productToDelete, setProductToDelete] = useState<IProduct | null>(null);
@@ -35,7 +37,7 @@ const ProductList = () => {
     const keyword = searchParams.get('keyword') || '';
     const limit = Number(searchParams.get('limit')) || 5;
     const productType = parseProductType(searchParams.get('productType'));
-    const stockStatus = parseStockStatus(searchParams.get('stockStatus'));
+    const stockStatus = parseStockStatusFilter(searchParams.get('stockStatus'));
 
     const { data, isLoading, isFetching, isError, refetch } = useGetAdminProductsQuery({
         page,
@@ -77,6 +79,18 @@ const ProductList = () => {
                         next.delete('stockStatus');
                         shouldScroll = true;
                         break;
+                    case 'low_stock': {
+                        const isCurrentlyLowStock =
+                            prev.get('stockStatus') === 'low_stock';
+                        if (isCurrentlyLowStock) {
+                            next.delete('stockStatus');
+                        } else {
+                            next.set('stockStatus', 'low_stock');
+                            next.delete('productType');
+                            shouldScroll = true;
+                        }
+                        break;
+                    }
                     case 'out_of_stock': {
                         const isCurrentlyOutOfStock =
                             prev.get('stockStatus') === 'out_of_stock';
@@ -191,23 +205,60 @@ const ProductList = () => {
     const activeStatCard: ProductStatCardId | null =
         stockStatus === 'out_of_stock'
             ? 'out_of_stock'
-            : stockStatus === 'in_stock'
-              ? null
-              : productType === 'laptop'
-                ? 'laptop'
-                : productType === 'accessory'
-                  ? 'accessory'
-                  : 'total';
+            : stockStatus === 'low_stock'
+              ? 'low_stock'
+              : stockStatus === 'in_stock'
+                ? null
+                : productType === 'laptop'
+                  ? 'laptop'
+                  : productType === 'accessory'
+                    ? 'accessory'
+                    : 'total';
 
     const hasActiveFilters =
         Boolean(keyword) || productType !== 'all' || stockStatus !== 'all';
 
+    const lowStockThreshold = statsData?.stats?.lowStockThreshold ?? LOW_STOCK_THRESHOLD;
     const totalItems = data?.total || 0;
     const startItem = totalItems > 0 ? (page - 1) * limit + 1 : 0;
     const endItem = Math.min(page * limit, totalItems);
 
-    const isOutOfStockEmpty =
-        stockStatus === 'out_of_stock' && !keyword && productType === 'all';
+    const isStockOnlyFilter = stockStatus !== 'all' && !keyword && productType === 'all';
+    const emptyStateCopy = (() => {
+        if (!isStockOnlyFilter) {
+            return {
+                title: 'No products found',
+                description: null as string | null,
+                actionLabel: 'Clear Filters',
+            };
+        }
+        switch (stockStatus) {
+            case 'out_of_stock':
+                return {
+                    title: 'No out-of-stock products',
+                    description: 'All products currently have stock available.',
+                    actionLabel: 'Show All Products',
+                };
+            case 'low_stock':
+                return {
+                    title: 'No low-stock products',
+                    description: `No products currently have 1–${lowStockThreshold} units remaining.`,
+                    actionLabel: 'Show All Products',
+                };
+            case 'in_stock':
+                return {
+                    title: 'No healthy-stock products',
+                    description: `No products currently have more than ${lowStockThreshold} units in stock.`,
+                    actionLabel: 'Show All Products',
+                };
+            default:
+                return {
+                    title: 'No products found',
+                    description: null as string | null,
+                    actionLabel: 'Clear Filters',
+                };
+        }
+    })();
 
     return (
         <div className="space-y-8">
@@ -246,10 +297,12 @@ const ProductList = () => {
                         stockStatus={stockStatus}
                         limit={limit}
                         stats={statsData?.stats}
+                        hasActiveFilters={hasActiveFilters}
                         onSearchChange={handleSearchChange}
                         onTypeChange={handleTypeChange}
                         onStockStatusChange={handleStockStatusChange}
                         onLimitChange={handleLimitChange}
+                        onResetFilters={handleResetFilters}
                     />
 
                     {isError ? (
@@ -295,6 +348,7 @@ const ProductList = () => {
                                                 <ProductTableRow
                                                     key={product._id}
                                                     product={product}
+                                                    lowStockThreshold={lowStockThreshold}
                                                     isDeleting={isDeleting}
                                                     onDeleteClick={setProductToDelete}
                                                 />
@@ -307,13 +361,11 @@ const ProductList = () => {
                                                             <Package className="size-8 text-slate-600" />
                                                         </div>
                                                         <div className="text-slate-300 font-semibold">
-                                                            {isOutOfStockEmpty
-                                                                ? 'No out-of-stock products'
-                                                                : 'No products found'}
+                                                            {emptyStateCopy.title}
                                                         </div>
-                                                        {isOutOfStockEmpty && (
+                                                        {emptyStateCopy.description && (
                                                             <p className="text-xs text-slate-500">
-                                                                All products currently have stock available.
+                                                                {emptyStateCopy.description}
                                                             </p>
                                                         )}
                                                         {hasActiveFilters && (
@@ -324,9 +376,7 @@ const ProductList = () => {
                                                                 onClick={handleResetFilters}
                                                                 className="mt-1 border-slate-700 text-slate-300 hover:bg-slate-800 rounded-xl cursor-pointer"
                                                             >
-                                                                {isOutOfStockEmpty
-                                                                    ? 'Show All Products'
-                                                                    : 'Clear Filters'}
+                                                                {emptyStateCopy.actionLabel}
                                                             </Button>
                                                         )}
                                                     </div>

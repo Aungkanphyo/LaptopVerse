@@ -4,6 +4,11 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertTriangle, ArrowRight, CheckCircle2, Pencil } from 'lucide-react';
 import { formatPrice } from '@/utils/formatCurrency';
+import {
+    ADMIN_LOW_STOCK_URL,
+    ADMIN_OUT_OF_STOCK_URL,
+    LOW_STOCK_THRESHOLD,
+} from '@/utils/stockHelpers';
 import type { ILowStockProduct } from '@/types/admin.types';
 
 interface LowStockCardProps {
@@ -13,6 +18,10 @@ interface LowStockCardProps {
 
 const LowStockCard = ({ products, isLoading }: LowStockCardProps) => {
     const visibleProducts = [...products].sort((a, b) => a.stock - b.stock).slice(0, 6);
+    const hasOnlyOutOfStock = products.length > 0 && products.every((p) => p.stock <= 0);
+    const manageTargetUrl = hasOnlyOutOfStock
+        ? ADMIN_OUT_OF_STOCK_URL
+        : ADMIN_LOW_STOCK_URL;
 
     return (
         <Card className="border border-slate-800/80 bg-[#0e1322] shadow-xl rounded-2xl py-0 gap-0">
@@ -27,11 +36,11 @@ const LowStockCard = ({ products, isLoading }: LowStockCardProps) => {
                         )}
                     </CardTitle>
                     <CardDescription className="text-xs text-slate-400 mt-0.5">
-                        Items with 5 or fewer units remaining
+                        Items with {LOW_STOCK_THRESHOLD} or fewer units remaining
                     </CardDescription>
                 </div>
                 <Link
-                    to="/admin/products"
+                    to={manageTargetUrl}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-400 hover:text-blue-300 transition-colors shrink-0"
                 >
                     Manage
@@ -113,8 +122,17 @@ const LowStockCard = ({ products, isLoading }: LowStockCardProps) => {
                             );
                         })}
                         {products.length > visibleProducts.length && (
-                            <li className="px-6 py-3 text-center text-xs text-slate-400 bg-[#070913]/40">
-                                +{products.length - visibleProducts.length} more low-stock products
+                            <li>
+                                <Link
+                                    to={manageTargetUrl}
+                                    className="px-6 py-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-amber-300/90 hover:text-amber-200 bg-[#070913]/40 hover:bg-amber-500/10 transition-colors"
+                                >
+                                    <span>
+                                        +{products.length - visibleProducts.length} more low-stock
+                                        products · View all
+                                    </span>
+                                    <ArrowRight className="size-3.5" />
+                                </Link>
                             </li>
                         )}
                     </ul>

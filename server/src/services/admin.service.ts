@@ -1,6 +1,7 @@
 import Order from "../models/order.model";
 import Product from "../models/product.model";
 import User from "../models/user.model";
+import { LOW_STOCK_THRESHOLD } from "../constants/inventory.constants";
 import { APIFeatures } from "../utils/apiFeatures.utils";
 import { AppError } from "../utils/error.utils";
 import { withTransaction } from "../utils/transaction.util";
@@ -216,11 +217,11 @@ export const getTopSellingProducts = async () => {
 }
 
 export const getLowStockProducts = async () => {
-    const lowStockThreshold = 5;
-
     const lowStockProducts = await Product.find({
-        stock: { $lte: lowStockThreshold }
-    }).select('name stock price');
+        stock: { $lte: LOW_STOCK_THRESHOLD }
+    })
+        .sort({ stock: 1, name: 1 })
+        .select('name stock price');
 
     return lowStockProducts;
 };
