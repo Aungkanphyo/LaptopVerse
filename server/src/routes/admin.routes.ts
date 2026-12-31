@@ -49,7 +49,7 @@ router.put(
 // Analytics & Reporting
 router.get('/analytics/dashboard', analyticsController.getDashboardOverview);
 
-// CSV Export Route
+// Excel Export Route
 router.get('/analytics/export-orders', exportLimiter, analyticsController.exportOrderReport);
 
 // Activity Logs (Audit Trail - Admin Only)

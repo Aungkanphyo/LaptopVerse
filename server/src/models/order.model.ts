@@ -1,6 +1,12 @@
 import mongoose, { Model, Schema } from "mongoose";
 
 export type OrderStatus = 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
+export const ORDER_STATUSES: readonly OrderStatus[] = [
+    'Processing',
+    'Shipped',
+    'Delivered',
+    'Cancelled',
+];
 export type PaymentStatus = 'pending' | 'succeeded' | 'failed';
 export const PAYMENT_STATUSES: readonly PaymentStatus[] = ['pending', 'succeeded', 'failed'];
 
@@ -175,7 +181,7 @@ const orderSchema = new Schema<IOrder>({
         type: String,
         required: true,
         default: 'Processing',
-        enum: ['Processing', 'Shipped', 'Delivered', 'Cancelled'],
+        enum: ORDER_STATUSES,
     },
     deliveredAt: { type: Date },
     trackingInfo: {

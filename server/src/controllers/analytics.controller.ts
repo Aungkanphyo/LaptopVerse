@@ -2,17 +2,30 @@ import { Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler";
 import * as analyticsService from "../services/analytics.service";
 import * as exportService from "../services/export.service";
-import { createCsvTransformStream } from "../utils/export.utils";
-import { pipeline } from "stream/promises";
+import { ORDER_EXPORT_COLUMNS } from "../services/export.service";
+import { writeOrdersExcelStream } from "../utils/export.utils";
+import { logger } from "../utils/logger";
+
+const EXCEL_MIME_TYPE =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+const getQueryString = (value: unknown): string | undefined =>
+    typeof value === "string" ? value : undefined;
+
+const buildExportFilename = (scope: string, status: string): string => {
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const statusSlug = status === "all" ? "all-statuses" : status.toLowerCase();
+    return `order_report_${scope}_${statusSlug}_${dateStamp}.xlsx`;
+};
 
 /**
  * @desc Get comprehensive dashboard statistics
  * @route GET /api/v1/admin/analytics/dashboard
  */
-export const getDashboardOverview = asyncHandler(async (req: Request, res: Response) => {
+export const getDashboardOverview = asyncHandler(async (_req: Request, res: Response) => {
     const [stats, salesTrend] = await Promise.all([
         analyticsService.getDashboardStats(),
-        analyticsService.getMonthlySalesTrend()
+        analyticsService.getMonthlySalesTrend(),
     ]);
 
     res.status(200).json({
@@ -20,50 +33,53 @@ export const getDashboardOverview = asyncHandler(async (req: Request, res: Respo
         message: "Dashboard statistics retrieved successfully",
         data: {
             ...stats,
-            salesTrend
-        }
+            salesTrend,
+        },
     });
 });
 
 /**
- * @desc Export Order Reports using True Streaming Architecture (Low Memory Footprint)
+ * @desc Export Formatted Excel (.xlsx) Order Report using Streaming Architecture
  * @route GET /api/v1/admin/analytics/export-orders
  */
 export const exportOrderReport = asyncHandler(async (req: Request, res: Response) => {
-    const startDate = typeof req.query.startDate === "string" ? req.query.startDate : undefined;
-    const endDate = typeof req.query.endDate === "string" ? req.query.endDate : undefined;
+    const { filters, rows, closeCursor } = exportService.getOrderExportSource({
+        startDate: getQueryString(req.query.startDate),
+        endDate: getQueryString(req.query.endDate),
+        scope: getQueryString(req.query.scope),
+        status: getQueryString(req.query.status),
+        paymentStatus: getQueryString(req.query.paymentStatus),
+        paymentMethod: getQueryString(req.query.paymentMethod),
+        settlementStatus: getQueryString(req.query.settlementStatus),
+    });
 
-    // Getting Cursor and Transformer from Service
-    const { mongooseCursor, transformer } = exportService.getOrderExportStream(
-        startDate,
-        endDate
-    );
+    const filename = buildExportFilename(filters.scope, filters.status);
 
-    const fields = [
-        'Order ID', 'Customer Name', 'Customer Email',
-        'Total Price', 'Status', 'Address', 'City', 'Phone', 'Date'
-    ];
+    res.setHeader("Content-Type", EXCEL_MIME_TYPE);
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Cache-Control", "no-store");
 
-    const csvStream = createCsvTransformStream(fields);
-
-    // Setting Response Headers (To enable File Download)
-    res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', `attachment; filename="order_report_${Date.now()}.csv"`);
-
-    // Connecting Pipeline: DB > Format > CSV > Response
+    // Stream: MongoDB Cursor -> Row Formatter -> ExcelJS WorkbookWriter -> HTTP Response
     try {
-        await pipeline(
-            mongooseCursor,
-            transformer,
-            csvStream,
-            res
-        );
+        await writeOrdersExcelStream(res, ORDER_EXPORT_COLUMNS, rows, {
+            sheetName: "Orders Report",
+            creator: "LaptopVerse",
+            shouldAbort: () => res.destroyed || res.writableEnded,
+        });
     } catch (error) {
-        console.error('Export Pipeline Failed:', error);
+        await closeCursor().catch(() => {});
 
-        if(!res.headersSent) {
-            res.status(500).json({ message: 'Error generating export report' });
-        } else {
+        const isClientDisconnect = res.destroyed;
+        if (!isClientDisconnect) {
+            logger.error({ err: error, filters }, "Order Excel export stream failed");
+        }
+
+        if (!res.headersSent) {
+            res.status(500).json({
+                success: false,
+                message: "Error generating Excel export report",
+            });
+        } else if (!res.writableEnded) {
             res.end();
         }
     }
