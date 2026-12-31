@@ -72,7 +72,7 @@ export const twoFactorLimiter = createLimiter({
     skipInDev: true,
 });
 
-// Heavy Operations Rate Limiter (CSV Export & Reports)
+// Heavy Operations Rate Limiter (Excel Export & Reports)
 export const exportLimiter = createLimiter({
     windowMs: 15 * 60 * 1000,
     max: 3,
