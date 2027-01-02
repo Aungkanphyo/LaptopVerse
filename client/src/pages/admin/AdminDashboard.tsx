@@ -1,10 +1,20 @@
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
     useGetAnalyticsDashboardQuery,
     useGetDashboardStatsQuery,
 } from '@/features/admin/adminApiSlice';
 import { Button } from '@/components/ui/button';
 import { AlertCircle, Download, RefreshCw } from 'lucide-react';
+import {
+    formatDateRangeLabel,
+    getLocalUtcOffsetMinutes,
+    sanitizeDateParam,
+    toLocalEndOfDayIso,
+    toLocalStartOfDayIso,
+    type DateRangeValue,
+} from '@/utils/dateFilter';
+import { DateRangeFilterBar } from './components/shared/DateRangeFilterBar';
 import DashboardStatsGrid from './components/dashboard/DashboardStatsGrid';
 import SalesTrendChart from './components/dashboard/SalesTrendChart';
 import OrderStatusChart from './components/dashboard/OrderStatusChart';
@@ -14,7 +24,45 @@ import RecentOrdersCard from './components/dashboard/RecentOrdersCard';
 import ExportOrdersDialog from './components/dashboard/ExportOrdersDialog';
 
 const AdminDashboard = () => {
+    const [searchParams, setSearchParams] = useSearchParams();
     const [isExportOpen, setIsExportOpen] = useState(false);
+
+    const rawStartDate = sanitizeDateParam(searchParams.get('startDate'));
+    const rawEndDate = sanitizeDateParam(searchParams.get('endDate'));
+    const [startDate, endDate] =
+        rawStartDate && rawEndDate && rawStartDate > rawEndDate
+            ? [rawEndDate, rawStartDate]
+            : [rawStartDate, rawEndDate];
+
+    const hasDateFilter = Boolean(startDate || endDate);
+
+    const startDateIso = useMemo(
+        () => (startDate ? toLocalStartOfDayIso(startDate) : undefined),
+        [startDate]
+    );
+    const endDateIso = useMemo(
+        () => (endDate ? toLocalEndOfDayIso(endDate) : undefined),
+        [endDate]
+    );
+    const tzOffsetMinutes = useMemo(() => getLocalUtcOffsetMinutes(), []);
+    const dateRangeLabel = useMemo(
+        () => formatDateRangeLabel(startDate, endDate),
+        [startDate, endDate]
+    );
+
+    const dashboardQueryArgs = useMemo(
+        () => ({
+            startDate: startDateIso,
+            endDate: endDateIso,
+            tzOffsetMinutes,
+        }),
+        [startDateIso, endDateIso, tzOffsetMinutes]
+    );
+
+    const analyticsQueryArgs = useMemo(
+        () => ({ tzOffsetMinutes }),
+        [tzOffsetMinutes]
+    );
 
     const {
         data: statsResponse,
@@ -22,7 +70,7 @@ const AdminDashboard = () => {
         isFetching: isStatsFetching,
         isError: isStatsError,
         refetch: refetchStats,
-    } = useGetDashboardStatsQuery();
+    } = useGetDashboardStatsQuery(dashboardQueryArgs);
 
     const {
         data: analyticsResponse,
@@ -30,29 +78,64 @@ const AdminDashboard = () => {
         isFetching: isAnalyticsFetching,
         isError: isAnalyticsError,
         refetch: refetchAnalytics,
-    } = useGetAnalyticsDashboardQuery();
-
-    const isLoading = isStatsLoading || isAnalyticsLoading;
-    const isRefreshing = isStatsFetching || isAnalyticsFetching;
-    const hasError = isStatsError && isAnalyticsError;
-
-    const handleRefresh = () => {
-        refetchStats();
-        refetchAnalytics();
-    };
+    } = useGetAnalyticsDashboardQuery(analyticsQueryArgs, {
+        skip: hasDateFilter,
+    });
 
     const statsData = statsResponse?.data;
     const analyticsData = analyticsResponse?.data;
 
-    const totalRevenue = statsData?.summary.totalRevenue ?? analyticsData?.financials.totalRevenue ?? 0;
+    const isInitialLoading =
+        (!statsData && isStatsLoading) ||
+        (!hasDateFilter && !analyticsData && isAnalyticsLoading);
+    const isRefreshing =
+        isStatsFetching || (!hasDateFilter && isAnalyticsFetching);
+    const hasError = isStatsError && (hasDateFilter || isAnalyticsError);
+
+    const handleDateRangeChange = useCallback(
+        ({ startDate: nextStart, endDate: nextEnd }: DateRangeValue) => {
+            setSearchParams(
+                (prev) => {
+                    const next = new URLSearchParams(prev);
+                    if (nextStart) {
+                        next.set('startDate', nextStart);
+                    } else {
+                        next.delete('startDate');
+                    }
+                    if (nextEnd) {
+                        next.set('endDate', nextEnd);
+                    } else {
+                        next.delete('endDate');
+                    }
+                    return next;
+                },
+                { replace: true }
+            );
+        },
+        [setSearchParams]
+    );
+
+    const handleRefresh = useCallback(() => {
+        refetchStats();
+        if (!hasDateFilter) {
+            refetchAnalytics();
+        }
+    }, [hasDateFilter, refetchAnalytics, refetchStats]);
+
+    const totalRevenue =
+        statsData?.summary.totalRevenue ?? analyticsData?.financials.totalRevenue ?? 0;
     const cashReceived =
-        statsData?.summary.cashReceived ?? analyticsData?.financials.cashReceived ?? totalRevenue;
+        statsData?.summary.cashReceived ??
+        analyticsData?.financials.cashReceived ??
+        totalRevenue;
     const pendingCodReceivable =
         statsData?.summary.pendingCodReceivable ??
         analyticsData?.financials.pendingCodReceivable ??
         0;
     const pendingCodCount =
-        statsData?.summary.pendingCodCount ?? analyticsData?.financials.pendingCodCount ?? 0;
+        statsData?.summary.pendingCodCount ??
+        analyticsData?.financials.pendingCodCount ??
+        0;
     const deliveredUnsettledAmount =
         statsData?.summary.deliveredUnsettledAmount ??
         analyticsData?.financials.deliveredUnsettledAmount ??
@@ -61,20 +144,28 @@ const AdminDashboard = () => {
         statsData?.summary.deliveredUnsettledCount ??
         analyticsData?.financials.deliveredUnsettledCount ??
         0;
-    const totalOrders = statsData?.summary.totalOrders ?? analyticsData?.orders.total ?? 0;
-    const deliveredOrders = analyticsData?.orders.delivered ?? 0;
-    const processingOrders = analyticsData?.orders.processing ?? 0;
-    const totalUsers = statsData?.summary.totalUsers ?? analyticsData?.customers.total ?? 0;
-    const activeCustomers = analyticsData?.customers.active ?? 0;
+    const totalOrders =
+        statsData?.summary.totalOrders ?? analyticsData?.orders.total ?? 0;
+    const deliveredOrders =
+        statsData?.summary.deliveredOrders ?? analyticsData?.orders.delivered ?? 0;
+    const processingOrders =
+        statsData?.summary.processingOrders ?? analyticsData?.orders.processing ?? 0;
+    const totalUsers =
+        statsData?.summary.totalUsers ?? analyticsData?.customers.total ?? 0;
+    const activeCustomers =
+        statsData?.summary.activeCustomers ?? analyticsData?.customers.active ?? 0;
+    const newUsersInPeriod =
+        statsData?.summary.newUsersInPeriod ?? analyticsData?.customers.newInPeriod;
     const lowStockProducts = statsData?.lowStock ?? [];
     const topProducts = statsData?.topProducts ?? [];
     const recentOrders = statsData?.recentOrders ?? [];
     const distribution = statsData?.distribution ?? [];
     const dailySales = statsData?.graphData ?? [];
+    const periodTrend = statsData?.periodTrend ?? null;
     const monthlySales = analyticsData?.salesTrend ?? [];
 
     return (
-        <div className="space-y-8">
+        <div className="space-y-6">
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
@@ -82,7 +173,9 @@ const AdminDashboard = () => {
                         Dashboard Overview
                     </h1>
                     <p className="text-slate-400 mt-1 text-sm">
-                        Real-time snapshot of revenue, orders, customers, and inventory health.
+                        {dateRangeLabel
+                            ? `Filtered analytics for ${dateRangeLabel} · Pending COD & inventory remain live.`
+                            : 'Real-time snapshot of revenue, orders, customers, and inventory health.'}
                     </p>
                 </div>
 
@@ -110,6 +203,16 @@ const AdminDashboard = () => {
                 </div>
             </div>
 
+            {/* Global Date Range Filter Toolbar (Default: All Time) */}
+            <div className="rounded-2xl border border-slate-800/80 bg-[#0e1322] px-5 py-3.5 shadow-xl">
+                <DateRangeFilterBar
+                    startDate={startDate}
+                    endDate={endDate}
+                    onChange={handleDateRangeChange}
+                    className="pt-0 border-t-0"
+                />
+            </div>
+
             {hasError ? (
                 <div className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-10 flex flex-col items-center justify-center text-center gap-3">
                     <div className="size-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center">
@@ -129,7 +232,11 @@ const AdminDashboard = () => {
                     </Button>
                 </div>
             ) : (
-                <>
+                <div
+                    className={`space-y-6 transition-opacity duration-200 ${
+                        isRefreshing && !isInitialLoading ? 'opacity-75' : 'opacity-100'
+                    }`}
+                >
                     {/* KPI Summary Cards */}
                     <DashboardStatsGrid
                         totalRevenue={totalRevenue}
@@ -143,8 +250,10 @@ const AdminDashboard = () => {
                         processingOrders={processingOrders}
                         totalUsers={totalUsers}
                         activeCustomers={activeCustomers}
+                        newUsersInPeriod={newUsersInPeriod}
                         lowStockCount={lowStockProducts.length}
-                        isLoading={isLoading}
+                        dateRangeLabel={dateRangeLabel}
+                        isLoading={isInitialLoading}
                     />
 
                     {/* Charts Row */}
@@ -153,29 +262,54 @@ const AdminDashboard = () => {
                             <SalesTrendChart
                                 dailyData={dailySales}
                                 monthlyData={monthlySales}
-                                isLoading={isLoading}
+                                periodTrend={periodTrend}
+                                startDate={startDate}
+                                endDate={endDate}
+                                dateRangeLabel={dateRangeLabel}
+                                isLoading={isInitialLoading}
                             />
                         </div>
                         <div className="xl:col-span-1">
                             <OrderStatusChart
                                 distribution={distribution}
-                                isLoading={isStatsLoading}
+                                dateRangeLabel={dateRangeLabel}
+                                isLoading={isInitialLoading}
                             />
                         </div>
                     </div>
 
                     {/* Top Products & Low Stock Row */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <TopProductsCard products={topProducts} isLoading={isStatsLoading} />
-                        <LowStockCard products={lowStockProducts} isLoading={isStatsLoading} />
+                        <TopProductsCard
+                            products={topProducts}
+                            dateRangeLabel={dateRangeLabel}
+                            isLoading={isInitialLoading}
+                        />
+                        <LowStockCard
+                            products={lowStockProducts}
+                            showLiveBadge={hasDateFilter}
+                            isLoading={isInitialLoading}
+                        />
                     </div>
 
                     {/* Recent Orders Table */}
-                    <RecentOrdersCard orders={recentOrders} isLoading={isStatsLoading} />
-                </>
+                    <RecentOrdersCard
+                        orders={recentOrders}
+                        dateRangeLabel={dateRangeLabel}
+                        startDate={startDate}
+                        endDate={endDate}
+                        isLoading={isInitialLoading}
+                    />
+                </div>
             )}
 
-            <ExportOrdersDialog open={isExportOpen} onOpenChange={setIsExportOpen} />
+            <ExportOrdersDialog
+                key={`${startDate}:${endDate}`}
+                open={isExportOpen}
+                onOpenChange={setIsExportOpen}
+                initialStartDate={startDate}
+                initialEndDate={endDate}
+            />
         </div>
     );
 };

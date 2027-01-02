@@ -1,6 +1,31 @@
+export type DashboardTrendGranularity = 'hour' | 'day' | 'month';
+
+export interface IDashboardFilterParams {
+    startDate?: string;
+    endDate?: string;
+    tzOffsetMinutes?: number;
+}
+
+export interface IPeriodTrendPoint {
+    bucket: string;
+    revenue: number;
+    orders: number;
+}
+
+export interface IPeriodSalesTrend {
+    granularity: DashboardTrendGranularity;
+    points: IPeriodTrendPoint[];
+}
+
 export interface IDashboardSummary {
     totalUsers: number;
+    activeCustomers?: number;
+    newUsersInPeriod?: number;
     totalOrders: number;
+    processingOrders?: number;
+    shippedOrders?: number;
+    deliveredOrders?: number;
+    cancelledOrders?: number;
     totalRevenue: number;
     cashReceived?: number;
     pendingCodReceivable?: number;
@@ -52,6 +77,7 @@ export interface IDashboardStatsResponse {
     data: {
         summary: IDashboardSummary;
         graphData: IDailySalesPoint[];
+        periodTrend?: IPeriodSalesTrend | null;
         topProducts: ITopSellingProduct[];
         lowStock: ILowStockProduct[];
         distribution: IOrderStatusDistributionItem[];
@@ -89,6 +115,7 @@ export interface IAnalyticsDashboardResponse {
         customers: {
             total: number;
             active: number;
+            newInPeriod?: number;
         };
         topSellingProducts: Array<{
             _id: string;

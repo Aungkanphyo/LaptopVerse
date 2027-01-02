@@ -11,13 +11,23 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TrendingUp } from 'lucide-react';
-import { format, subDays, subMonths } from 'date-fns';
+import { addDays, addHours, addMonths, differenceInCalendarDays, format, subDays, subMonths } from 'date-fns';
 import { formatPrice } from '@/utils/formatCurrency';
-import type { IDailySalesPoint, IMonthlySalesTrendPoint } from '@/types/admin.types';
+import { parseLocalDate } from '@/utils/dateFilter';
+import type {
+    DashboardTrendGranularity,
+    IDailySalesPoint,
+    IMonthlySalesTrendPoint,
+    IPeriodSalesTrend,
+} from '@/types/admin.types';
 
 interface SalesTrendChartProps {
     dailyData: IDailySalesPoint[];
     monthlyData: IMonthlySalesTrendPoint[];
+    periodTrend?: IPeriodSalesTrend | null;
+    startDate?: string;
+    endDate?: string;
+    dateRangeLabel?: string;
     isLoading: boolean;
 }
 
@@ -55,10 +65,131 @@ const CustomTooltip = ({ active, payload }: CustomTooltipProps) => {
     );
 };
 
-const SalesTrendChart = ({ dailyData, monthlyData, isLoading }: SalesTrendChartProps) => {
+const GRANULARITY_LABELS: Record<DashboardTrendGranularity, string> = {
+    hour: 'Hourly Breakdown',
+    day: 'Daily Breakdown',
+    month: 'Monthly Breakdown',
+};
+
+const MAX_HOURLY_BUCKETS = 48;
+const MAX_DAILY_BUCKETS = 120;
+const MAX_MONTHLY_BUCKETS = 240;
+
+const parseYearMonthBucket = (bucket: string): Date | null => {
+    const match = /^(\d{4})-(\d{2})$/.exec(bucket);
+    if (!match) return null;
+    return new Date(Number(match[1]), Number(match[2]) - 1, 1);
+};
+
+const buildZeroFilledPeriodPoints = (
+    trend: IPeriodSalesTrend,
+    startDate?: string,
+    endDate?: string
+): ChartDatum[] => {
+    const byBucket = new Map(trend.points.map((point) => [point.bucket, point]));
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+
+    const parsedStart = startDate ? parseLocalDate(startDate) : null;
+    const parsedEnd = endDate ? parseLocalDate(endDate) : null;
+
+    if (trend.granularity === 'hour') {
+        const baseStart = parsedStart ?? parsedEnd ?? todayStart;
+        const baseEnd = parsedEnd ?? parsedStart ?? todayStart;
+        const endExclusive = addDays(baseEnd, 1);
+        const points: ChartDatum[] = [];
+
+        let cursor = baseStart;
+        let steps = 0;
+        while (cursor < endExclusive && steps < MAX_HOURLY_BUCKETS) {
+            const key = format(cursor, "yyyy-MM-dd'T'HH");
+            const entry = byBucket.get(key);
+            points.push({
+                label: format(cursor, 'HH:00'),
+                fullLabel: format(cursor, 'MMM dd, yyyy · h:00 a'),
+                revenue: entry?.revenue ?? 0,
+                orders: entry?.orders ?? 0,
+            });
+            cursor = addHours(cursor, 1);
+            steps += 1;
+        }
+        return points;
+    }
+
+    if (trend.granularity === 'day') {
+        const effectiveEnd =
+            parsedEnd ?? (parsedStart && parsedStart > todayStart ? parsedStart : todayStart);
+        const effectiveStart = parsedStart ?? subDays(effectiveEnd, 29);
+        const totalDays = Math.max(1, differenceInCalendarDays(effectiveEnd, effectiveStart) + 1);
+        const useWeekdayLabel = totalDays <= 7;
+        const points: ChartDatum[] = [];
+
+        let cursor = effectiveStart;
+        let steps = 0;
+        while (cursor <= effectiveEnd && steps < MAX_DAILY_BUCKETS) {
+            const key = format(cursor, 'yyyy-MM-dd');
+            const entry = byBucket.get(key);
+            points.push({
+                label: format(cursor, useWeekdayLabel ? 'EEE' : 'MMM d'),
+                fullLabel: format(cursor, 'MMM dd, yyyy'),
+                revenue: entry?.revenue ?? 0,
+                orders: entry?.orders ?? 0,
+            });
+            cursor = addDays(cursor, 1);
+            steps += 1;
+        }
+        return points;
+    }
+
+    // Monthly granularity
+    const endReference = parsedEnd ?? todayStart;
+    const endMonth = new Date(endReference.getFullYear(), endReference.getMonth(), 1);
+    const earliestDataMonth =
+        trend.points.length > 0 ? parseYearMonthBucket(trend.points[0].bucket) : null;
+    const startMonth = parsedStart
+        ? new Date(parsedStart.getFullYear(), parsedStart.getMonth(), 1)
+        : earliestDataMonth && earliestDataMonth <= endMonth
+          ? earliestDataMonth
+          : subMonths(endMonth, 11);
+
+    const spansMultipleYears = startMonth.getFullYear() !== endMonth.getFullYear();
+    const points: ChartDatum[] = [];
+
+    let cursor = startMonth;
+    let steps = 0;
+    while (cursor <= endMonth && steps < MAX_MONTHLY_BUCKETS) {
+        const key = format(cursor, 'yyyy-MM');
+        const entry = byBucket.get(key);
+        points.push({
+            label: format(cursor, spansMultipleYears ? "MMM ''yy" : 'MMM'),
+            fullLabel: format(cursor, 'MMMM yyyy'),
+            revenue: entry?.revenue ?? 0,
+            orders: entry?.orders ?? 0,
+        });
+        cursor = addMonths(cursor, 1);
+        steps += 1;
+    }
+
+    return points;
+};
+
+const SalesTrendChart = ({
+    dailyData,
+    monthlyData,
+    periodTrend,
+    startDate,
+    endDate,
+    dateRangeLabel,
+    isLoading,
+}: SalesTrendChartProps) => {
     const [range, setRange] = useState<ChartRange>('7d');
+    const isCustomFiltered = Boolean(dateRangeLabel && periodTrend);
 
     const chartData = useMemo<ChartDatum[]>(() => {
+        if (isCustomFiltered && periodTrend) {
+            return buildZeroFilledPeriodPoints(periodTrend, startDate, endDate);
+        }
+
         if (range === '7d') {
             const byDate = new Map(dailyData.map((d) => [d._id, d]));
             const points: ChartDatum[] = [];
@@ -90,7 +221,7 @@ const SalesTrendChart = ({ dailyData, monthlyData, isLoading }: SalesTrendChartP
             });
         }
         return points;
-    }, [range, dailyData, monthlyData]);
+    }, [isCustomFiltered, periodTrend, startDate, endDate, range, dailyData, monthlyData]);
 
     const periodRevenue = useMemo(
         () => chartData.reduce((sum, item) => sum + item.revenue, 0),
@@ -114,35 +245,43 @@ const SalesTrendChart = ({ dailyData, monthlyData, isLoading }: SalesTrendChartP
                         </span>
                     </div>
                     <CardDescription className="text-xs text-slate-400 mt-0.5">
-                        {periodOrders} confirmed {periodOrders === 1 ? 'order' : 'orders'} in the{' '}
-                        {range === '7d' ? 'last 7 days' : 'last 12 months'}
+                        {periodOrders} confirmed {periodOrders === 1 ? 'order' : 'orders'}{' '}
+                        {isCustomFiltered
+                            ? `· ${dateRangeLabel}`
+                            : `in the ${range === '7d' ? 'last 7 days' : 'last 12 months'}`}
                     </CardDescription>
                 </div>
 
-                <div className="inline-flex rounded-xl bg-[#070913]/80 border border-slate-800 p-1 self-start sm:self-auto">
-                    <button
-                        type="button"
-                        onClick={() => setRange('7d')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                            range === '7d'
-                                ? 'bg-blue-600 text-white shadow-sm'
-                                : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                    >
-                        Last 7 Days
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setRange('12m')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                            range === '12m'
-                                ? 'bg-blue-600 text-white shadow-sm'
-                                : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                    >
-                        Last 12 Months
-                    </button>
-                </div>
+                {isCustomFiltered && periodTrend ? (
+                    <span className="inline-flex items-center rounded-xl bg-[#070913]/80 border border-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 self-start sm:self-auto">
+                        {GRANULARITY_LABELS[periodTrend.granularity]}
+                    </span>
+                ) : (
+                    <div className="inline-flex rounded-xl bg-[#070913]/80 border border-slate-800 p-1 self-start sm:self-auto">
+                        <button
+                            type="button"
+                            onClick={() => setRange('7d')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                range === '7d'
+                                    ? 'bg-blue-600 text-white shadow-sm'
+                                    : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                        >
+                            Last 7 Days
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setRange('12m')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                range === '12m'
+                                    ? 'bg-blue-600 text-white shadow-sm'
+                                    : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                        >
+                            Last 12 Months
+                        </button>
+                    </div>
+                )}
             </CardHeader>
 
             <CardContent className="p-6">
@@ -164,6 +303,7 @@ const SalesTrendChart = ({ dailyData, monthlyData, isLoading }: SalesTrendChartP
                                     tick={{ fill: '#94a3b8', fontSize: 11 }}
                                     axisLine={{ stroke: '#1e293b' }}
                                     tickLine={false}
+                                    minTickGap={20}
                                     dy={6}
                                 />
                                 <YAxis

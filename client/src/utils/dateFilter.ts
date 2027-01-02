@@ -43,6 +43,23 @@ const parseLocalDateParts = (
 };
 
 /**
+ * Parses a YYYY-MM-DD string into a local midnight `Date` if valid, otherwise `null`.
+ */
+export const parseLocalDate = (value: string): Date | null => {
+    const parts = parseLocalDateParts(value);
+    if (!parts) return null;
+    return new Date(parts.year, parts.month - 1, parts.day, 0, 0, 0, 0);
+};
+
+/**
+ * Returns the browser's current UTC offset in minutes (e.g. +390 for UTC+06:30).
+ */
+export const getLocalUtcOffsetMinutes = (referenceDate: Date = new Date()): number => {
+    const offset = -referenceDate.getTimezoneOffset();
+    return offset === 0 ? 0 : offset;
+};
+
+/**
  * Checks whether a string is a valid YYYY-MM-DD calendar date.
  */
 export const isValidDateInput = (value: string | null | undefined): value is string => {

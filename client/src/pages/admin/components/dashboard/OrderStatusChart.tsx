@@ -7,6 +7,7 @@ import type { IOrderStatusDistributionItem } from '@/types/admin.types';
 
 interface OrderStatusChartProps {
     distribution: IOrderStatusDistributionItem[];
+    dateRangeLabel?: string;
     isLoading: boolean;
 }
 
@@ -48,7 +49,11 @@ const CustomTooltip = ({
     );
 };
 
-const OrderStatusChart = ({ distribution, isLoading }: OrderStatusChartProps) => {
+const OrderStatusChart = ({
+    distribution,
+    dateRangeLabel,
+    isLoading,
+}: OrderStatusChartProps) => {
     const { chartData, total } = useMemo(() => {
         const sum = distribution.reduce((acc, item) => acc + item.count, 0);
         const mapped = distribution.map((item) => ({
@@ -65,7 +70,9 @@ const OrderStatusChart = ({ distribution, isLoading }: OrderStatusChartProps) =>
             <CardHeader className="px-6 py-5 border-b border-slate-800/80">
                 <CardTitle className="text-base font-bold text-white">Order Status</CardTitle>
                 <CardDescription className="text-xs text-slate-400">
-                    Breakdown across all customer orders
+                    {dateRangeLabel
+                        ? `Order breakdown · ${dateRangeLabel}`
+                        : 'Breakdown across all customer orders'}
                 </CardDescription>
             </CardHeader>
 

@@ -5,6 +5,7 @@ import * as exportService from "../services/export.service";
 import { ORDER_EXPORT_COLUMNS } from "../services/export.service";
 import { writeOrdersExcelStream } from "../utils/export.utils";
 import { logger } from "../utils/logger";
+import { normalizeDateRangeQuery } from "../utils/dateRange.utils";
 
 const EXCEL_MIME_TYPE =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -22,10 +23,16 @@ const buildExportFilename = (scope: string, status: string): string => {
  * @desc Get comprehensive dashboard statistics
  * @route GET /api/v1/admin/analytics/dashboard
  */
-export const getDashboardOverview = asyncHandler(async (_req: Request, res: Response) => {
+export const getDashboardOverview = asyncHandler(async (req: Request, res: Response) => {
+    const dateRange = normalizeDateRangeQuery({
+        startDate: req.query.startDate,
+        endDate: req.query.endDate,
+        tzOffsetMinutes: req.query.tzOffsetMinutes,
+    });
+
     const [stats, salesTrend] = await Promise.all([
-        analyticsService.getDashboardStats(),
-        analyticsService.getMonthlySalesTrend(),
+        analyticsService.getDashboardStats(dateRange),
+        analyticsService.getMonthlySalesTrend(dateRange),
     ]);
 
     res.status(200).json({

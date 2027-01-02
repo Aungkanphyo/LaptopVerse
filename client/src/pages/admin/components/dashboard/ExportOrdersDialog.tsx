@@ -47,6 +47,8 @@ export type OrderExportScope = "all" | "confirmed";
 interface ExportOrdersDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    initialStartDate?: string;
+    initialEndDate?: string;
 }
 
 const SCOPE_OPTIONS: ReadonlyArray<{
@@ -121,7 +123,12 @@ const DATE_PRESETS: ReadonlyArray<{
 const SELECT_BASE_CLASS =
     "h-10 w-full appearance-none rounded-xl border border-slate-800 bg-[#070913] pl-9 pr-8 text-xs font-medium text-slate-100 transition-colors hover:border-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer";
 
-const ExportOrdersDialog = ({ open, onOpenChange }: ExportOrdersDialogProps) => {
+const ExportOrdersDialog = ({
+    open,
+    onOpenChange,
+    initialStartDate = "",
+    initialEndDate = "",
+}: ExportOrdersDialogProps) => {
     const accessToken = useAppSelector((s) => s.auth.accessToken);
 
     const [scope, setScope] = useState<OrderExportScope>("all");
@@ -129,8 +136,8 @@ const ExportOrdersDialog = ({ open, onOpenChange }: ExportOrdersDialogProps) => 
     const [paymentStatus, setPaymentStatus] = useState<PaymentStatusFilter>("all");
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethodFilter>("all");
     const [settlementStatus, setSettlementStatus] = useState<SettlementStatusFilter>("all");
-    const [startDate, setStartDate] = useState("");
-    const [endDate, setEndDate] = useState("");
+    const [startDate, setStartDate] = useState(initialStartDate);
+    const [endDate, setEndDate] = useState(initialEndDate);
     const [isExporting, setIsExporting] = useState(false);
 
     const activeDatePreset = detectDatePreset(startDate, endDate);

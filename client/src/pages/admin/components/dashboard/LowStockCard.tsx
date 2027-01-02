@@ -13,10 +13,11 @@ import type { ILowStockProduct } from '@/types/admin.types';
 
 interface LowStockCardProps {
     products: ILowStockProduct[];
+    showLiveBadge?: boolean;
     isLoading: boolean;
 }
 
-const LowStockCard = ({ products, isLoading }: LowStockCardProps) => {
+const LowStockCard = ({ products, showLiveBadge = false, isLoading }: LowStockCardProps) => {
     const visibleProducts = [...products].sort((a, b) => a.stock - b.stock).slice(0, 6);
     const hasOnlyOutOfStock = products.length > 0 && products.every((p) => p.stock <= 0);
     const manageTargetUrl = hasOnlyOutOfStock
@@ -33,6 +34,15 @@ const LowStockCard = ({ products, isLoading }: LowStockCardProps) => {
                             <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/30 text-[10px]">
                                 {products.length}
                             </Badge>
+                        )}
+                        {showLiveBadge && (
+                            <span
+                                title="Live inventory snapshot"
+                                className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-400"
+                            >
+                                <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                Live
+                            </span>
                         )}
                     </CardTitle>
                     <CardDescription className="text-xs text-slate-400 mt-0.5">
