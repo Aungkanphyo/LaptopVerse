@@ -16,7 +16,6 @@ import {
     Smartphone,
     FileText,
     Package,
-    Sparkles,
     Truck,
     CheckSquare,
     Square,
@@ -242,11 +241,6 @@ export const TransactionCard = memo(
                                 )}
                                 <span>{isSelected ? "Selected" : "Select"}</span>
                             </button>
-                        )}
-                        {isHighlighted && (
-                            <Badge className="bg-amber-500/20 text-amber-300 border-amber-400/40 flex items-center gap-1 w-fit">
-                                <Sparkles className="size-3" /> Selected Order
-                            </Badge>
                         )}
                         <span className="font-mono text-sm font-bold text-white tracking-tight">
                             {displayOrderCode}
