@@ -24,12 +24,14 @@ import ProductStatsGrid, {
 import ProductTableToolbar from './components/products/ProductTableToolbar';
 import { ProductTableRow, ProductTableSkeleton } from './components/products/ProductTableRow';
 import DeleteProductDialog from './components/products/DeleteProductDialog';
+import ProductDetailModal from './components/products/ProductDetailModal';
 
 const parseProductType = (raw: string | null): TypeTab =>
     raw === 'laptop' || raw === 'accessory' ? raw : 'all';
 
 const ProductList = () => {
     const [searchParams, setSearchParams] = useSearchParams();
+    const [productToView, setProductToView] = useState<IProduct | null>(null);
     const [productToDelete, setProductToDelete] = useState<IProduct | null>(null);
     const tableSectionRef = useRef<HTMLDivElement>(null);
 
@@ -350,6 +352,7 @@ const ProductList = () => {
                                                     product={product}
                                                     lowStockThreshold={lowStockThreshold}
                                                     isDeleting={isDeleting}
+                                                    onViewClick={setProductToView}
                                                     onDeleteClick={setProductToDelete}
                                                 />
                                             ))
@@ -407,6 +410,18 @@ const ProductList = () => {
                     )}
                 </Card>
             </div>
+
+            {/* Product Detail Modal */}
+            <ProductDetailModal
+                product={productToView}
+                lowStockThreshold={lowStockThreshold}
+                isDeleting={isDeleting}
+                onClose={() => setProductToView(null)}
+                onDeleteClick={(target) => {
+                    setProductToView(null);
+                    setProductToDelete(target);
+                }}
+            />
 
             {/* Delete Confirmation Modal */}
             <DeleteProductDialog

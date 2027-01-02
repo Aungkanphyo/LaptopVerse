@@ -1,5 +1,5 @@
 import React from 'react';
-import type { FieldErrors, UseFormRegister } from 'react-hook-form';
+import { Controller, type Control, type FieldErrors, type UseFormRegister } from 'react-hook-form';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,24 +9,42 @@ import type { IBrandItem, ICategoryItem } from '@/types/product.types';
 import type { ProductFormValues } from './productForm.helpers';
 
 interface ProductBasicInfoSectionProps {
+    control: Control<ProductFormValues>;
     register: UseFormRegister<ProductFormValues>;
     errors: FieldErrors<ProductFormValues>;
     isLaptop: boolean;
     brands: IBrandItem[];
     categories: ICategoryItem[];
+    isLoadingBrands?: boolean;
+    isLoadingCategories?: boolean;
     onOpenBrandModal: () => void;
     onOpenCategoryModal: () => void;
 }
 
 export const ProductBasicInfoSection: React.FC<ProductBasicInfoSectionProps> = ({
+    control,
     register,
     errors,
     isLaptop,
     brands,
     categories,
+    isLoadingBrands = false,
+    isLoadingCategories = false,
     onOpenBrandModal,
     onOpenCategoryModal,
 }) => {
+    const brandPlaceholder = isLoadingBrands
+        ? 'Loading brands...'
+        : brands.length > 0
+          ? 'Select Brand'
+          : 'No brands yet';
+
+    const categoryPlaceholder = isLoadingCategories
+        ? `Loading ${isLaptop ? 'laptop' : 'accessory'} categories...`
+        : categories.length > 0
+          ? `Select ${isLaptop ? 'Laptop' : 'Accessory'} Category`
+          : `No ${isLaptop ? 'laptop' : 'accessory'} categories yet`;
+
     return (
         <Card className="lg:col-span-2 bg-slate-900/80 border border-slate-800 shadow-sm p-6 space-y-6">
             <div>
@@ -72,20 +90,35 @@ export const ProductBasicInfoSection: React.FC<ProductBasicInfoSectionProps> = (
                             <Plus className="size-3" /> Add New Brand
                         </button>
                     </div>
-                    <select
-                        id="brand"
-                        {...register('brand', { required: 'Brand is required' })}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-700 bg-slate-800/80 text-white text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all"
-                    >
-                        <option value="" className="bg-slate-900 text-slate-400">
-                            Select Brand
-                        </option>
-                        {brands.map((b) => (
-                            <option key={b._id} value={b._id} className="bg-slate-900 text-white">
-                                {b.name}
-                            </option>
-                        ))}
-                    </select>
+                    <Controller
+                        name="brand"
+                        control={control}
+                        rules={{ required: 'Brand is required' }}
+                        render={({ field }) => (
+                            <select
+                                id="brand"
+                                name={field.name}
+                                ref={field.ref}
+                                value={field.value ?? ''}
+                                onChange={field.onChange}
+                                onBlur={field.onBlur}
+                                className="w-full h-10 px-3 rounded-xl border border-slate-700 bg-slate-800/80 text-white text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                            >
+                                <option value="" className="bg-slate-900 text-slate-400">
+                                    {brandPlaceholder}
+                                </option>
+                                {brands.map((b) => (
+                                    <option
+                                        key={b._id}
+                                        value={b._id}
+                                        className="bg-slate-900 text-white"
+                                    >
+                                        {b.name}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                    />
                     {errors.brand && (
                         <p className="text-xs text-rose-400">{errors.brand.message}</p>
                     )}
@@ -105,22 +138,35 @@ export const ProductBasicInfoSection: React.FC<ProductBasicInfoSectionProps> = (
                             <Plus className="size-3" /> Add New Category
                         </button>
                     </div>
-                    <select
-                        id="category"
-                        {...register('category', { required: 'Category is required' })}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-700 bg-slate-800/80 text-white text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all"
-                    >
-                        <option value="" className="bg-slate-900 text-slate-400">
-                            {categories.length > 0
-                                ? `Select ${isLaptop ? 'Laptop' : 'Accessory'} Category`
-                                : `No ${isLaptop ? 'laptop' : 'accessory'} categories yet`}
-                        </option>
-                        {categories.map((c) => (
-                            <option key={c._id} value={c._id} className="bg-slate-900 text-white">
-                                {c.name}
-                            </option>
-                        ))}
-                    </select>
+                    <Controller
+                        name="category"
+                        control={control}
+                        rules={{ required: 'Category is required' }}
+                        render={({ field }) => (
+                            <select
+                                id="category"
+                                name={field.name}
+                                ref={field.ref}
+                                value={field.value ?? ''}
+                                onChange={field.onChange}
+                                onBlur={field.onBlur}
+                                className="w-full h-10 px-3 rounded-xl border border-slate-700 bg-slate-800/80 text-white text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                            >
+                                <option value="" className="bg-slate-900 text-slate-400">
+                                    {categoryPlaceholder}
+                                </option>
+                                {categories.map((c) => (
+                                    <option
+                                        key={c._id}
+                                        value={c._id}
+                                        className="bg-slate-900 text-white"
+                                    >
+                                        {c.name}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                    />
                     {errors.category && (
                         <p className="text-xs text-rose-400">{errors.category.message}</p>
                     )}

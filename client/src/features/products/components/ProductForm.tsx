@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
-import type { IProduct, ProductType } from '@/types/product.types';
+import type { IBrandItem, ICategoryItem, IProduct, ProductType } from '@/types/product.types';
 import { useGetBrandsQuery, useGetCategoriesQuery } from '../productApiSlice';
 import { AddBrandModal } from './AddBrandModal';
 import { AddCategoryModal } from './AddCategoryModal';
@@ -23,8 +23,8 @@ interface ProductFormProps {
 }
 
 const ProductForm: React.FC<ProductFormProps> = ({ initialData, onSubmit, isLoading }) => {
-    const { data: brandsData } = useGetBrandsQuery();
-    const { data: categoriesData } = useGetCategoriesQuery();
+    const { data: brandsData, isLoading: isLoadingBrands } = useGetBrandsQuery();
+    const { data: categoriesData, isLoading: isLoadingCategories } = useGetCategoriesQuery();
 
     const [showBrandModal, setShowBrandModal] = useState(false);
     const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -35,21 +35,61 @@ const ProductForm: React.FC<ProductFormProps> = ({ initialData, onSubmit, isLoad
         handleSubmit,
         setValue,
         getValues,
-        watch,
         clearErrors,
         formState: { errors },
     } = useForm<ProductFormValues>({
         defaultValues: getDefaultProductFormValues(initialData),
     });
 
-    const productType = watch('productType');
-    const selectedCategoryId = watch('category');
+    const productType = useWatch({ control, name: 'productType' });
+    const selectedCategoryId = useWatch({ control, name: 'category' });
     const isLaptop = productType === 'laptop';
 
-    const filteredCategories = useMemo(() => {
-        const list = categoriesData?.categories || [];
-        return list.filter((c) => (c.productType || 'laptop') === productType);
-    }, [categoriesData?.categories, productType]);
+    // Preserve the product's populated brand/category as immediate options while lists load
+    const brandOptions = useMemo<IBrandItem[]>(() => {
+        const list = brandsData?.brands || [];
+        const initialBrand =
+            initialData?.brand && typeof initialData.brand === 'object'
+                ? initialData.brand
+                : null;
+
+        if (initialBrand && !list.some((b) => b._id === initialBrand._id)) {
+            return [{ _id: initialBrand._id, name: initialBrand.name, isActive: true }, ...list];
+        }
+
+        return list;
+    }, [brandsData?.brands, initialData]);
+
+    const filteredCategories = useMemo<ICategoryItem[]>(() => {
+        const list = (categoriesData?.categories || []).filter(
+            (c) => (c.productType || 'laptop') === productType
+        );
+
+        const initialCategory =
+            initialData?.category && typeof initialData.category === 'object'
+                ? initialData.category
+                : null;
+        const initialCategoryType: ProductType =
+            initialCategory?.productType || initialData?.productType || 'laptop';
+
+        if (
+            initialCategory &&
+            initialCategoryType === productType &&
+            !list.some((c) => c._id === initialCategory._id)
+        ) {
+            return [
+                {
+                    _id: initialCategory._id,
+                    name: initialCategory.name,
+                    productType: initialCategoryType,
+                    isActive: true,
+                },
+                ...list,
+            ];
+        }
+
+        return list;
+    }, [categoriesData?.categories, initialData, productType]);
 
     // Image state with unmount-only blob URL cleanup
     const [images, setImages] = useState<File[]>([]);
@@ -77,8 +117,16 @@ const ProductForm: React.FC<ProductFormProps> = ({ initialData, onSubmit, isLoad
 
         const allCategories = categoriesData?.categories || [];
         const currentCategory = allCategories.find((c) => c._id === selectedCategoryId);
-        if (currentCategory && (currentCategory.productType || 'laptop') !== nextType) {
-            setValue('category', '');
+        const currentCategoryType: ProductType | null = currentCategory
+            ? currentCategory.productType || 'laptop'
+            : initialData?.category &&
+                typeof initialData.category === 'object' &&
+                initialData.category._id === selectedCategoryId
+              ? initialData.category.productType || initialData.productType || 'laptop'
+              : null;
+
+        if (currentCategoryType && currentCategoryType !== nextType) {
+            setValue('category', '', { shouldValidate: true, shouldDirty: true });
         }
 
         if (nextType === 'accessory') {
@@ -121,11 +169,14 @@ const ProductForm: React.FC<ProductFormProps> = ({ initialData, onSubmit, isLoad
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <ProductBasicInfoSection
+                        control={control}
                         register={register}
                         errors={errors}
                         isLaptop={isLaptop}
-                        brands={brandsData?.brands || []}
+                        brands={brandOptions}
                         categories={filteredCategories}
+                        isLoadingBrands={isLoadingBrands}
+                        isLoadingCategories={isLoadingCategories}
                         onOpenBrandModal={() => setShowBrandModal(true)}
                         onOpenCategoryModal={() => setShowCategoryModal(true)}
                     />
@@ -179,7 +230,9 @@ const ProductForm: React.FC<ProductFormProps> = ({ initialData, onSubmit, isLoad
             <AddBrandModal
                 isOpen={showBrandModal}
                 onClose={() => setShowBrandModal(false)}
-                onSuccess={(newBrandId) => setValue('brand', newBrandId)}
+                onSuccess={(newBrandId) =>
+                    setValue('brand', newBrandId, { shouldValidate: true, shouldDirty: true })
+                }
             />
 
             <AddCategoryModal
@@ -188,7 +241,10 @@ const ProductForm: React.FC<ProductFormProps> = ({ initialData, onSubmit, isLoad
                 defaultProductType={productType}
                 onSuccess={(newCategoryId, createdType) => {
                     if (createdType === productType) {
-                        setValue('category', newCategoryId);
+                        setValue('category', newCategoryId, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                        });
                     }
                 }}
             />

@@ -66,7 +66,7 @@ const EditProduct = () => {
             </div>
 
             <ProductForm
-                key={data.product._id}
+                key={`${data.product._id}-${data.product.updatedAt}`}
                 initialData={data.product}
                 onSubmit={handleSubmit}
                 isLoading={isUpdating}
