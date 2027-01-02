@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+    Banknote,
     Check,
     CheckCircle2,
     Clock,
@@ -12,101 +13,131 @@ import {
     ShieldCheck,
     Truck,
     XCircle,
+    type LucideIcon,
 } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import type { IOrder, OrderStatus } from "@/types/order.types";
+import type { IOrder, OrderStatus, PaymentStatus } from "@/types/order.types";
 import { formatPrice } from "@/utils/formatCurrency";
 import { copyToClipboard } from "@/features/cart/utils/paymentHelpers";
+import {
+    formatCustomerPaymentMethod,
+    getCustomerPaymentStatusMeta,
+    isCodOrder,
+    type CustomerPaymentBadgeTone,
+} from "@/utils/orderHelpers";
 import { OrderStatusStepper } from "./OrderStatusStepper";
 
 interface CustomerOrderCardProps {
     order: IOrder;
 }
 
-const getOrderStatusBadge = (status: OrderStatus) => {
-    switch (status) {
-        case "Delivered":
-            return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
-                    <CheckCircle2 className="size-3.5" />
-                    Delivered
-                </span>
-            );
-        case "Shipped":
-            return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/25">
-                    <Truck className="size-3.5" />
-                    Shipped
-                </span>
-            );
-        case "Cancelled":
-            return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/25">
-                    <XCircle className="size-3.5" />
-                    Cancelled
-                </span>
-            );
-        default:
-            return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-300 border border-indigo-500/25">
-                    <Clock className="size-3.5" />
-                    Processing
-                </span>
-            );
-    }
+interface StatusBadgeConfig {
+    readonly label: string;
+    readonly icon: LucideIcon;
+    readonly className: string;
+}
+
+const BADGE_BASE_CLASS =
+    "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border";
+
+const ORDER_STATUS_BADGE_CONFIG: Readonly<Record<OrderStatus, StatusBadgeConfig>> = {
+    Delivered: {
+        label: "Delivered",
+        icon: CheckCircle2,
+        className: "bg-emerald-500/10 text-emerald-400 border-emerald-500/25",
+    },
+    Shipped: {
+        label: "Shipped",
+        icon: Truck,
+        className: "bg-blue-500/10 text-blue-400 border-blue-500/25",
+    },
+    Cancelled: {
+        label: "Cancelled",
+        icon: XCircle,
+        className: "bg-rose-500/10 text-rose-400 border-rose-500/25",
+    },
+    Processing: {
+        label: "Processing",
+        icon: Clock,
+        className: "bg-indigo-500/10 text-indigo-300 border-indigo-500/25",
+    },
 };
 
-const getPaymentBadge = (status: string) => {
-    switch (status) {
-        case "succeeded":
-            return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                    <CheckCircle2 className="size-3.5" />
-                    Payment Verified
-                </span>
-            );
-        case "failed":
-            return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
-                    <XCircle className="size-3.5" />
-                    Payment Rejected
-                </span>
-            );
-        default:
-            return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                    <Clock className="size-3.5" />
-                    Pending Verification
-                </span>
-            );
-    }
+const PAYMENT_BADGE_TONE_CONFIG: Readonly<
+    Record<CustomerPaymentBadgeTone, Omit<StatusBadgeConfig, "label">>
+> = {
+    success: {
+        icon: CheckCircle2,
+        className: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+    },
+    danger: {
+        icon: XCircle,
+        className: "bg-rose-500/10 text-rose-400 border-rose-500/20",
+    },
+    warning: {
+        icon: Clock,
+        className: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+    },
 };
 
-const formatPaymentMethod = (paymentId?: string): string => {
-    if (!paymentId) return "Online Transfer";
-    if (/^cod/i.test(paymentId)) return "Cash on Delivery";
-    const manualMatch = paymentId.match(/^manual:([^:]+)/i);
-    if (manualMatch?.[1]) return `Online Transfer (${manualMatch[1]})`;
-    return "Online Transfer";
+const renderOrderStatusBadge = (status: OrderStatus) => {
+    const config = ORDER_STATUS_BADGE_CONFIG[status] ?? ORDER_STATUS_BADGE_CONFIG.Processing;
+    const Icon = config.icon;
+    return (
+        <span className={`${BADGE_BASE_CLASS} ${config.className}`}>
+            <Icon className="size-3.5" />
+            {config.label}
+        </span>
+    );
+};
+
+const renderPaymentStatusBadge = (status: PaymentStatus | undefined, isCod: boolean) => {
+    const { label, tone } = getCustomerPaymentStatusMeta(status, isCod);
+    const { icon: Icon, className } = PAYMENT_BADGE_TONE_CONFIG[tone];
+    return (
+        <span className={`${BADGE_BASE_CLASS} ${className}`}>
+            <Icon className="size-3.5" />
+            {label}
+        </span>
+    );
+};
+
+const formatPlacedDate = (dateValue?: string): string => {
+    if (!dateValue) return "";
+    const parsed = new Date(dateValue);
+    return Number.isNaN(parsed.getTime()) ? "" : format(parsed, "MMM d, yyyy · h:mm a");
 };
 
 export const CustomerOrderCard = ({ order }: CustomerOrderCardProps) => {
     const [copiedField, setCopiedField] = useState<"order" | "tracking" | null>(null);
+    const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (copyResetTimerRef.current) {
+                clearTimeout(copyResetTimerRef.current);
+            }
+        };
+    }, []);
 
     const displayCode = order.orderCode || order._id;
-    const placedDate = order.createdAt
-        ? format(new Date(order.createdAt), "MMM d, yyyy · h:mm a")
-        : "";
-    const paymentMethodLabel = formatPaymentMethod(order.paymentInfo?.id);
-    const isCod = Boolean(order.paymentInfo?.id && /^cod/i.test(order.paymentInfo.id));
+    const placedDate = formatPlacedDate(order.createdAt);
+    const isCod = isCodOrder(order.paymentInfo?.id);
+    const paymentMethodLabel = formatCustomerPaymentMethod(order.paymentInfo?.id);
 
     const handleCopy = async (value: string, field: "order" | "tracking", label: string) => {
         const ok = await copyToClipboard(value);
         if (ok) {
             setCopiedField(field);
             toast.success(`${label} copied`);
-            setTimeout(() => setCopiedField(null), 1800);
+            if (copyResetTimerRef.current) {
+                clearTimeout(copyResetTimerRef.current);
+            }
+            copyResetTimerRef.current = setTimeout(() => {
+                setCopiedField(null);
+                copyResetTimerRef.current = null;
+            }, 1800);
         } else {
             toast.error(`Failed to copy ${label}`);
         }
@@ -146,8 +177,8 @@ export const CustomerOrderCard = ({ order }: CustomerOrderCardProps) => {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    {getOrderStatusBadge(order.orderStatus)}
-                    {getPaymentBadge(order.paymentInfo?.status || "pending")}
+                    {renderOrderStatusBadge(order.orderStatus)}
+                    {renderPaymentStatusBadge(order.paymentInfo?.status, isCod)}
                 </div>
             </div>
 
@@ -165,7 +196,11 @@ export const CustomerOrderCard = ({ order }: CustomerOrderCardProps) => {
                     {/* Payment & Ref */}
                     <div className="rounded-xl bg-[#12182b]/70 border border-slate-800/70 p-3.5 space-y-1.5">
                         <div className="flex items-center gap-2 text-slate-300 font-semibold">
-                            <CreditCard className="size-3.5 text-blue-400 shrink-0" />
+                            {isCod ? (
+                                <Banknote className="size-3.5 text-emerald-400 shrink-0" />
+                            ) : (
+                                <CreditCard className="size-3.5 text-blue-400 shrink-0" />
+                            )}
                             <span>{paymentMethodLabel}</span>
                         </div>
                         {order.paymentInfo?.id && !isCod && (

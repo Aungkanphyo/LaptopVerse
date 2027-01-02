@@ -1,4 +1,5 @@
 export type OrderStatus = 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
+export type PaymentStatus = 'pending' | 'succeeded' | 'failed';
 export type SettlementMethod = 'online' | 'cod_upfront' | 'cod_deferred';
 export type SettlementStatus = 'pending' | 'received' | 'cancelled';
 export type SettlementStatusFilter = 'all' | 'received' | 'pending';
@@ -51,7 +52,7 @@ export interface IOrder {
     orderItems: IOrderItem[];
     paymentInfo: {
         id?: string;
-        status: 'pending' | 'succeeded' | 'failed';
+        status: PaymentStatus;
         slipUrl?: string;
         slipPublicId?: string;
     };

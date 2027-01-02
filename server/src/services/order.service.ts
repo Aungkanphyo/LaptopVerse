@@ -504,7 +504,7 @@ export const trackOrderService = async (orderCode: string, phoneNo: string): Pro
         orderCode: normalizedOrderCode,
         "shippingInfo.phoneNo": normalizedPhoneNo,
     })
-        .select('orderCode orderStatus paymentInfo.status totalPrice trackingInfo orderItems createdAt deliveredAt')
+        .select('orderCode orderStatus paymentInfo.id paymentInfo.status totalPrice trackingInfo orderItems createdAt deliveredAt')
         .lean();
 
     if (!order) {

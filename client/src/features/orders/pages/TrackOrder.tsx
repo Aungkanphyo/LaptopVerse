@@ -10,6 +10,17 @@ import { isFetchBaseQueryError } from "@/utils/errorHelpers";
 import { Search, Package, XCircle, Copy, Check, Loader2, AlertCircle, ArrowLeft, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { formatPrice } from "@/utils/formatCurrency";
+import {
+    getCustomerPaymentStatusMeta,
+    isCodOrder,
+    type CustomerPaymentBadgeTone,
+} from "@/utils/orderHelpers";
+
+const PAYMENT_BADGE_TONE_CLASSES: Readonly<Record<CustomerPaymentBadgeTone, string>> = {
+    success: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20 px-3 py-1",
+    danger: "bg-rose-500/10 text-rose-400 border-rose-500/20 px-3 py-1",
+    warning: "bg-amber-500/10 text-amber-400 border-amber-500/20 px-3 py-1",
+};
 
 interface SearchFormProps {
     initialOrderCode: string;
@@ -82,6 +93,11 @@ export const TrackOrder: React.FC = () => {
     );
 
     const searchedOrder = data?.order;
+    const isCod = isCodOrder(searchedOrder?.paymentInfo?.id);
+    const paymentStatusMeta = getCustomerPaymentStatusMeta(
+        searchedOrder?.paymentInfo?.status,
+        isCod
+    );
     const [copied, setCopied] = useState<boolean>(false);
 
     // API Error Toast Notification Only
@@ -117,17 +133,6 @@ export const TrackOrder: React.FC = () => {
             setTimeout(() => setCopied(false), 2000);
         } catch {
             toast.error("Failed to copy Order Code");
-        }
-    };
-
-    const getPaymentBadge = (status: string) => {
-        switch (status) {
-            case "succeeded":
-                return <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 px-3 py-1">Payment Verified</Badge>;
-            case "failed":
-                return <Badge className="bg-rose-500/10 text-rose-400 border-rose-500/20 px-3 py-1">Payment Rejected</Badge>;
-            default:
-                return <Badge className="bg-amber-500/10 text-amber-400 border-amber-500/20 px-3 py-1">Payment Pending Verification</Badge>;
         }
     };
 
@@ -199,7 +204,11 @@ export const TrackOrder: React.FC = () => {
                                     Placed on: {new Date(searchedOrder.createdAt).toLocaleString()}
                                 </p>
                             </div>
-                            <div>{getPaymentBadge(searchedOrder.paymentInfo.status)}</div>
+                            <div>
+                                <Badge className={PAYMENT_BADGE_TONE_CLASSES[paymentStatusMeta.tone]}>
+                                    {paymentStatusMeta.label}
+                                </Badge>
+                            </div>
                         </div>
 
                         <Separator className="bg-slate-800" />
@@ -210,8 +219,12 @@ export const TrackOrder: React.FC = () => {
                                 <p className="font-semibold text-slate-200">{searchedOrder.orderStatus}</p>
                             </div>
                             <div className="space-y-1">
-                                <span className="text-xs text-slate-400">Payment Status</span>
-                                <p className="font-semibold capitalize text-slate-200">{searchedOrder.paymentInfo.status}</p>
+                                <span className="text-xs text-slate-400">
+                                    {isCod ? "Confirmation Status" : "Payment Status"}
+                                </span>
+                                <p className="font-semibold text-slate-200">
+                                    {paymentStatusMeta.label}
+                                </p>
                             </div>
                             <div className="space-y-1">
                                 <span className="text-xs text-slate-400">Total Amount</span>
@@ -225,13 +238,17 @@ export const TrackOrder: React.FC = () => {
                             </div>
                         </div>
 
-                        {searchedOrder.paymentInfo.status === "failed" && (
+                        {searchedOrder.paymentInfo?.status === "failed" && (
                             <div className="bg-rose-500/10 border border-rose-500/20 text-rose-400 p-4 rounded-2xl text-sm flex gap-3 items-start">
                                 <XCircle className="w-5 h-5 shrink-0 mt-0.5" />
                                 <div>
-                                    <h4 className="font-bold">Payment Verification Failed</h4>
+                                    <h4 className="font-bold">
+                                        {isCod ? "Order Confirmation Failed" : "Payment Verification Failed"}
+                                    </h4>
                                     <p className="mt-0.5 text-xs text-rose-300">
-                                        Your payment slip could not be verified. Please contact our support team.
+                                        {isCod
+                                            ? "Your Cash on Delivery order could not be confirmed. Please contact our support team."
+                                            : "Your payment slip could not be verified. Please contact our support team."}
                                     </p>
                                 </div>
                             </div>

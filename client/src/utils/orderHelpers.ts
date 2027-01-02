@@ -2,14 +2,15 @@ import type {
     IOrder,
     OrderStatus,
     PaymentMethodFilter,
+    PaymentStatus,
     SettlementStatus,
     SettlementStatusFilter,
 } from "@/types/order.types";
 
 export type OrderStatusFilter = "all" | OrderStatus;
-export type PaymentStatusFilter = "all" | "succeeded" | "pending" | "failed";
+export type PaymentStatusFilter = "all" | PaymentStatus;
 
-export type TransactionStatusFilter = "all" | "pending" | "succeeded" | "failed";
+export type TransactionStatusFilter = "all" | PaymentStatus;
 
 /**
  * Single plain-English workflow tab for the Transactions page, combining
@@ -107,6 +108,52 @@ export const getPaymentStatusLabel = (paymentStatus?: string, isCOD = false): st
             return isCOD ? "COD Rejected" : "Payment Rejected";
         default:
             return isCOD ? "Waiting for Confirmation" : "Waiting for Approval";
+    }
+};
+
+export type CustomerPaymentBadgeTone = "success" | "danger" | "warning";
+
+export interface CustomerPaymentStatusMeta {
+    readonly label: string;
+    readonly tone: CustomerPaymentBadgeTone;
+}
+
+/**
+ * Formats a customer-facing payment method label from an order's payment ID.
+ */
+export const formatCustomerPaymentMethod = (paymentId?: string): string => {
+    if (!paymentId) return "Online Transfer";
+    if (isCodOrder(paymentId)) return "Cash on Delivery";
+    const manualMatch = paymentId.trim().match(/^manual:([^:]+)/i);
+    if (manualMatch?.[1]) return `Online Transfer (${manualMatch[1]})`;
+    return "Online Transfer";
+};
+
+/**
+ * Resolves the customer-facing payment/confirmation badge label and tone.
+ * Online payments reflect payment verification, whereas COD orders reflect
+ * order confirmation since cash is collected upon delivery.
+ */
+export const getCustomerPaymentStatusMeta = (
+    paymentStatus?: PaymentStatus | string,
+    isCod = false
+): CustomerPaymentStatusMeta => {
+    switch (paymentStatus) {
+        case "succeeded":
+            return {
+                label: isCod ? "Order Confirmed" : "Payment Verified",
+                tone: "success",
+            };
+        case "failed":
+            return {
+                label: isCod ? "Order Rejected" : "Payment Rejected",
+                tone: "danger",
+            };
+        default:
+            return {
+                label: isCod ? "Pending Confirmation" : "Pending Verification",
+                tone: "warning",
+            };
     }
 };
 
