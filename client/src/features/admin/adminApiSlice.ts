@@ -1,6 +1,7 @@
 import { apiSlice } from '@/app/services/apiSlice';
 import type {
     IAnalyticsDashboardResponse,
+    IDashboardFilterParams,
     IDashboardStatsResponse,
     IGetActivityLogsParams,
     IGetActivityLogsResponse,
@@ -13,17 +14,22 @@ import type {
 
 export const adminApiSlice = apiSlice.injectEndpoints({
     endpoints: (builder) => ({
-        getDashboardStats: builder.query<IDashboardStatsResponse, void>({
-            query: () => ({
+        getDashboardStats: builder.query<IDashboardStatsResponse, IDashboardFilterParams | void>({
+            query: (params) => ({
                 url: '/admin/dashboard-stats',
                 method: 'GET',
+                params: params || undefined,
             }),
             providesTags: ['Order', 'Product', 'User'],
         }),
-        getAnalyticsDashboard: builder.query<IAnalyticsDashboardResponse, void>({
-            query: () => ({
+        getAnalyticsDashboard: builder.query<
+            IAnalyticsDashboardResponse,
+            IDashboardFilterParams | void
+        >({
+            query: (params) => ({
                 url: '/admin/analytics/dashboard',
                 method: 'GET',
+                params: params || undefined,
             }),
             providesTags: ['Order', 'User'],
         }),

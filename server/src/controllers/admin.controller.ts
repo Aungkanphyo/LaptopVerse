@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler";
 import * as adminService from "../services/admin.service";
+import { normalizeDateRangeQuery } from "../utils/dateRange.utils";
 
 /**
  * @desc Get all users with search, filter, and pagination
@@ -23,25 +24,34 @@ export const getAllUsersList = asyncHandler(async (req: Request, res: Response) 
  * @access Private (Admin Only)
  */
 export const getDashboardOverview = asyncHandler(async (req: Request, res: Response) => {
-    const [summary, graphData, topProducts, lowStock, distribution, recentOrders] = await Promise.all([
-        adminService.getAdminStats(),
-        adminService.getSalesStats(),
-        adminService.getTopSellingProducts(),
-        adminService.getLowStockProducts(),
-        adminService.getOrderStatusDistribution(),
-        adminService.getRecentOrders()
-    ]);
+    const dateRange = normalizeDateRangeQuery({
+        startDate: req.query.startDate,
+        endDate: req.query.endDate,
+        tzOffsetMinutes: req.query.tzOffsetMinutes,
+    });
+
+    const [summary, graphData, periodTrend, topProducts, lowStock, distribution, recentOrders] =
+        await Promise.all([
+            adminService.getAdminStats(dateRange),
+            adminService.getSalesStats(dateRange),
+            adminService.getPeriodSalesTrend(dateRange),
+            adminService.getTopSellingProducts(dateRange),
+            adminService.getLowStockProducts(),
+            adminService.getOrderStatusDistribution(dateRange),
+            adminService.getRecentOrders(dateRange),
+        ]);
 
     res.status(200).json({
         success: true,
         data: {
             summary,
             graphData,
+            periodTrend,
             topProducts,
             lowStock,
             distribution,
-            recentOrders
-        }
+            recentOrders,
+        },
     });
 });
 

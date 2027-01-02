@@ -9,6 +9,9 @@ import type { IRecentOrder } from '@/types/admin.types';
 
 interface RecentOrdersCardProps {
     orders: IRecentOrder[];
+    dateRangeLabel?: string;
+    startDate?: string;
+    endDate?: string;
     isLoading: boolean;
 }
 
@@ -41,18 +44,32 @@ const renderStatusBadge = (status: string) => {
     }
 };
 
-const RecentOrdersCard = ({ orders, isLoading }: RecentOrdersCardProps) => {
+const RecentOrdersCard = ({
+    orders,
+    dateRangeLabel,
+    startDate,
+    endDate,
+    isLoading,
+}: RecentOrdersCardProps) => {
+    const viewAllParams = new URLSearchParams();
+    if (startDate) viewAllParams.set('startDate', startDate);
+    if (endDate) viewAllParams.set('endDate', endDate);
+    const viewAllQuery = viewAllParams.toString();
+    const viewAllUrl = viewAllQuery ? `/admin/orders?${viewAllQuery}` : '/admin/orders';
+
     return (
         <Card className="border border-slate-800/80 bg-[#0e1322] shadow-xl rounded-2xl py-0 gap-0">
             <CardHeader className="px-6 py-5 border-b border-slate-800/80 flex flex-row items-center justify-between gap-4">
                 <div>
                     <CardTitle className="text-base font-bold text-white">Recent Orders</CardTitle>
                     <CardDescription className="text-xs text-slate-400 mt-0.5">
-                        Latest 5 orders placed in the store
+                        {dateRangeLabel
+                            ? `Latest 5 orders · ${dateRangeLabel}`
+                            : 'Latest 5 orders placed in the store'}
                     </CardDescription>
                 </div>
                 <Link
-                    to="/admin/orders"
+                    to={viewAllUrl}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-400 hover:text-blue-300 transition-colors shrink-0"
                 >
                     View all

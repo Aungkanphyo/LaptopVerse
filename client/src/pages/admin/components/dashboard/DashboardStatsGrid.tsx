@@ -25,12 +25,24 @@ interface DashboardStatsGridProps {
     processingOrders: number;
     totalUsers: number;
     activeCustomers: number;
+    newUsersInPeriod?: number;
     lowStockCount: number;
+    dateRangeLabel?: string;
     isLoading: boolean;
 }
 
 const PENDING_COD_URL =
     '/admin/transactions?status=succeeded&paymentMethod=cod&settlementStatus=pending';
+
+const LiveMetricBadge = () => (
+    <span
+        title="Live snapshot across all dates (unaffected by date filter)"
+        className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-400 shrink-0"
+    >
+        <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
+        Live
+    </span>
+);
 
 const DashboardStatsGrid = ({
     totalRevenue,
@@ -44,9 +56,12 @@ const DashboardStatsGrid = ({
     processingOrders,
     totalUsers,
     activeCustomers,
+    newUsersInPeriod,
     lowStockCount,
+    dateRangeLabel,
     isLoading,
 }: DashboardStatsGridProps) => {
+    const isFiltered = Boolean(dateRangeLabel);
     const collectionPercent =
         totalRevenue > 0 ? Math.round((cashReceived / totalRevenue) * 100) : 0;
 
@@ -61,16 +76,24 @@ const DashboardStatsGrid = ({
                     pendingCodCount === 1 ? 'order' : 'orders'
                 } in progress`;
 
+    const usersSubtext =
+        isFiltered && typeof newUsersInPeriod === 'number'
+            ? `+${newUsersInPeriod.toLocaleString()} in period · ${activeCustomers.toLocaleString()} active`
+            : `${activeCustomers.toLocaleString()} active customers`;
+
     const financialItems = [
         {
             label: 'Total Confirmed Sales',
             value: formatPrice(totalRevenue),
-            subtext: 'Cash received + pending COD sales',
+            subtext: isFiltered
+                ? `Confirmed sales · ${dateRangeLabel}`
+                : 'Cash received + pending COD sales',
             icon: Wallet,
             color: 'text-blue-400',
             bg: 'bg-blue-500/10 border-blue-500/20',
             accent: 'from-blue-500/10 to-transparent',
             to: undefined as string | undefined,
+            isLive: false,
         },
         {
             label: 'Cash Received',
@@ -78,12 +101,15 @@ const DashboardStatsGrid = ({
             subtext:
                 totalRevenue > 0
                     ? `${collectionPercent}% collected · Online + settled COD`
-                    : 'Online paid + settled COD in hand',
+                    : isFiltered
+                      ? `Online paid + settled COD · ${dateRangeLabel}`
+                      : 'Online paid + settled COD in hand',
             icon: Banknote,
             color: 'text-emerald-400',
             bg: 'bg-emerald-500/10 border-emerald-500/20',
             accent: 'from-emerald-500/10 to-transparent',
             to: undefined,
+            isLive: false,
         },
         {
             label: 'Pending COD Receivable',
@@ -100,6 +126,7 @@ const DashboardStatsGrid = ({
                     ? 'from-amber-500/10 to-transparent'
                     : 'from-slate-500/5 to-transparent',
             to: PENDING_COD_URL,
+            isLive: true,
         },
     ];
 
@@ -113,16 +140,18 @@ const DashboardStatsGrid = ({
             bg: 'bg-indigo-500/10 border-indigo-500/20',
             accent: 'from-indigo-500/10 to-transparent',
             to: undefined as string | undefined,
+            isLive: false,
         },
         {
             label: 'Total Users',
             value: totalUsers.toLocaleString(),
-            subtext: `${activeCustomers} active customers`,
+            subtext: usersSubtext,
             icon: Users,
             color: 'text-purple-400',
             bg: 'bg-purple-500/10 border-purple-500/20',
             accent: 'from-purple-500/10 to-transparent',
             to: undefined as string | undefined,
+            isLive: true,
         },
         {
             label: 'Low Stock Alerts',
@@ -142,6 +171,7 @@ const DashboardStatsGrid = ({
                     ? 'from-amber-500/10 to-transparent'
                     : 'from-slate-500/5 to-transparent',
             to: ADMIN_LOW_STOCK_URL,
+            isLive: true,
         },
     ];
 
@@ -188,10 +218,11 @@ const DashboardStatsGrid = ({
                             <CardContent className="p-6">
                                 <div className="flex items-start justify-between gap-4">
                                     <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-1">
+                                        <div className="flex items-center gap-1.5">
                                             <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">
                                                 {stat.label}
                                             </p>
+                                            {isFiltered && stat.isLive && <LiveMetricBadge />}
                                             {stat.to && (
                                                 <ArrowUpRight
                                                     className={`size-3.5 transition-all shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${
@@ -250,10 +281,11 @@ const DashboardStatsGrid = ({
                             <CardContent className="p-6">
                                 <div className="flex items-start justify-between gap-4">
                                     <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-1">
+                                        <div className="flex items-center gap-1.5">
                                             <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">
                                                 {stat.label}
                                             </p>
+                                            {isFiltered && stat.isLive && <LiveMetricBadge />}
                                             {stat.to && (
                                                 <ArrowUpRight
                                                     className={`size-3.5 transition-all shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${

@@ -6,6 +6,7 @@ import type { ITopSellingProduct } from '@/types/admin.types';
 
 interface TopProductsCardProps {
     products: ITopSellingProduct[];
+    dateRangeLabel?: string;
     isLoading: boolean;
 }
 
@@ -17,7 +18,7 @@ const RANK_STYLES = [
     'bg-slate-800 text-slate-400 border-slate-700',
 ];
 
-const TopProductsCard = ({ products, isLoading }: TopProductsCardProps) => {
+const TopProductsCard = ({ products, dateRangeLabel, isLoading }: TopProductsCardProps) => {
     const maxQty = products.reduce((max, p) => Math.max(max, p.totalQuantity), 0) || 1;
 
     return (
@@ -25,7 +26,9 @@ const TopProductsCard = ({ products, isLoading }: TopProductsCardProps) => {
             <CardHeader className="px-6 py-5 border-b border-slate-800/80">
                 <CardTitle className="text-base font-bold text-white">Top Selling Products</CardTitle>
                 <CardDescription className="text-xs text-slate-400">
-                    Best performers by confirmed units sold
+                    {dateRangeLabel
+                        ? `Best performers by confirmed units · ${dateRangeLabel}`
+                        : 'Best performers by confirmed units sold'}
                 </CardDescription>
             </CardHeader>
 
